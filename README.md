@@ -213,4 +213,3 @@ These are open items tracked in [plan.md](plan.md):
 - Login, sign-up, Google login and forgot-password are rate limited (login: 5 tries per email per 15 minutes; forgot-password: 3 per email and 5 per hour per IP; register: 5 per hour per IP; limits per IP are 5 times higher unless `TRUST_PROXY=true`, because without a trusted proxy everyone shares one counter). After 5 wrong passwords an account is locked for up to 15 minutes, even for the right password. If you lock yourself out while testing, wait or run `db.ratelimits.deleteMany({})` in MongoDB (see docs/backend.md, "Rate limiting").
 - Co-working bookings made before 2026-12-15 have no `type` field; they show under Sports and can be cancelled or deleted (see docs/db.md).
 - Password reset has no email: the reset link is printed in the terminal running `npm run dev` (see "Forgot password" below).
-
