@@ -1,12 +1,12 @@
 "use client";
 
-import { useState, useEffect, useRef } from "react";
+import { useEffect, useState } from "react";
 import { 
   Calendar, Clock, Users, MapPin, Coffee, 
-  Dumbbell, Trophy, Trash2, AlertCircle, Check, X, Timer, ChevronLeft 
+  Dumbbell, Trophy, Trash2, AlertCircle, ChevronLeft, XCircle 
 } from "lucide-react";
 
-export function ReservationSummary({ user, reservations, onBack, onCancelReservation, refreshData }: any) {
+export function ReservationSummary({ user, reservations, cancelledReservations = [], onBack, onCancelReservation, refreshData }: any) {
   const [cancellingId, setCancellingId] = useState<string | null>(null);
 
   const handleCancel = (id: string) => {
@@ -14,20 +14,18 @@ export function ReservationSummary({ user, reservations, onBack, onCancelReserva
     setCancellingId(null);
   };
 
-  const handleResponse = async (invitationId: string, response: string) => {
-    try {
-        const res = await fetch("/api/invitation/respond", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ invitationId, response }),
-        });
-        if (res.ok) refreshData();
-    } catch (e) {
-        console.error("Response failed");
-    }
-  };
+  // Esc closes the cancel dialog.
+  useEffect(() => {
+    if (!cancellingId) return;
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && setCancellingId(null);
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [cancellingId]);
 
-  
+  const cancellingRes = cancellingId
+    ? reservations.find((r: any) => (r._id || r.id) === cancellingId)
+    : null;
+
   // Co-working bookings carry type "coworking" (they also have sport "Co-Working", so test type first).
   const coworkingReservations = reservations.filter((r: any) => r.type === "coworking");
   const sportsReservations = reservations.filter((r: any) => r.type !== "coworking");
@@ -80,7 +78,6 @@ export function ReservationSummary({ user, reservations, onBack, onCancelReserva
                     onCancelClick={() => setCancellingId(res._id || res.id)}
                     onConfirmCancel={() => handleCancel(res._id || res.id)}
                     onAbortCancel={() => setCancellingId(null)}
-                    onRespond={handleResponse}
                     extra={
                         <>
                         <div className="mt-2 flex gap-4 text-xs font-bold text-gray-400">
@@ -129,7 +126,6 @@ export function ReservationSummary({ user, reservations, onBack, onCancelReserva
                     onCancelClick={() => setCancellingId(res._id || res.id)}
                     onConfirmCancel={() => handleCancel(res._id || res.id)}
                     onAbortCancel={() => setCancellingId(null)}
-                    onRespond={handleResponse}
                   />
                 ))}
               </ReservationSection>
@@ -137,9 +133,108 @@ export function ReservationSummary({ user, reservations, onBack, onCancelReserva
 
           </div>
         )}
+
+        {/* CANCELLED / FAILED BOOKINGS: below the active ones */}
+        {cancelledReservations.length > 0 && (
+          <div className="mt-12">
+            <ReservationSection title="Cancelled Reservations" icon={<XCircle />}>
+              {cancelledReservations.map((res: any) => (
+                <CancelledCard key={res._id || res.id} res={res} />
+              ))}
+            </ReservationSection>
+          </div>
+        )}
       </main>
+
+      {/* CANCEL CONFIRMATION: centered dialog */}
+      {cancellingId && (
+        <div
+          className="fixed inset-0 z-[90] flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm"
+          onClick={() => setCancellingId(null)}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="cancel-dialog-title"
+            className="w-full max-w-sm rounded-[2rem] border border-gray-100 bg-white p-8 text-center shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-full bg-red-50 text-red-500">
+              <AlertCircle size={28} />
+            </div>
+            <h3 id="cancel-dialog-title" className="text-xl font-black text-gray-900">Cancel this booking?</h3>
+            {cancellingRes && (
+              <p className="mt-2 text-sm font-bold text-gray-500">
+                {cancellingRes.sport || cancellingRes.facility || "Booking"} · {cancellingRes.date} · {cancellingRes.timeSlot || cancellingRes.time}
+              </p>
+            )}
+            <p className="mt-2 text-xs font-bold text-gray-400">This cannot be undone.</p>
+            <div className="mt-6 flex gap-3">
+              <button
+                autoFocus
+                onClick={() => setCancellingId(null)}
+                className="flex-1 rounded-2xl border border-gray-200 px-4 py-3 text-sm font-black text-gray-600 hover:bg-white/5"
+              >
+                Keep booking
+              </button>
+              <button
+                onClick={() => handleCancel(cancellingId)}
+                className="flex-1 rounded-2xl bg-red-500 px-4 py-3 text-sm font-black text-white hover:bg-red-600"
+              >
+                Yes, cancel
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
+}
+
+function CancelledCard({ res }: any) {
+    const reasonText =
+      res.cancelReason === "declined"
+        ? "Failed: too many invitees declined or did not answer in time"
+        : res.cancelReason === "host"
+        ? "Cancelled by you"
+        : "Cancelled";
+    const title = res.type === "coworking" ? `${res.hub} · ${res.facility}${res.unit ? ` · ${res.unit}` : ""}` : res.sport;
+    const when = res.cancelledAt
+      ? new Date(res.cancelledAt).toLocaleString([], { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })
+      : null;
+
+    return (
+        <div className="bg-white rounded-[2rem] p-6 border border-gray-100 opacity-80">
+            <div className="flex flex-col md:flex-row justify-between items-start gap-3">
+                <div>
+                    <span className="inline-block px-3 py-1 rounded-full bg-red-50 text-red-400 text-[10px] font-black uppercase tracking-wider">
+                        {res.cancelReason === "declined" ? "Failed" : "Cancelled"}
+                    </span>
+                    <h3 className="mt-2 text-lg font-black text-gray-900">{title}</h3>
+                    <div className="mt-1 flex flex-wrap gap-x-4 gap-y-1 text-xs font-bold text-gray-400">
+                        <span className="flex items-center gap-1"><Calendar size={14} /> {res.date}</span>
+                        <span className="flex items-center gap-1"><Clock size={14} /> {res.timeSlot || res.time}</span>
+                    </div>
+                    <p className="mt-2 text-xs font-bold text-gray-500">{reasonText}{when ? ` · ${when}` : ""}</p>
+                </div>
+            </div>
+            {res.invitationDetails && res.invitationDetails.length > 0 && (
+                <div className="mt-4 flex flex-wrap gap-2 pt-4 border-t border-gray-50">
+                    {res.invitationDetails.map((inv: any, i: number) => (
+                        <div key={i} className="px-3 py-1 bg-gray-50 rounded-lg text-[10px] font-bold border border-gray-100 flex items-center gap-2">
+                            <span className="text-gray-600">{inv.email}</span>
+                            <span className={`uppercase text-[9px] ${
+                                inv.status === 'accepted' ? 'text-green-500' :
+                                inv.status === 'declined' || inv.status === 'expired' ? 'text-red-400' : 'text-orange-400'
+                            }`}>
+                                ● {inv.status === 'pending' ? 'No Response Yet' : inv.status}
+                            </span>
+                        </div>
+                    ))}
+                </div>
+            )}
+        </div>
+    );
 }
 
 function ReservationSection({ title, icon, children }: any) {
@@ -156,11 +251,9 @@ function ReservationSection({ title, icon, children }: any) {
     );
 }
 
-function ReservationCard({ res, title, date, time, extra, isCancelling, onCancelClick, onConfirmCancel, onAbortCancel, onRespond }: any) {
+function ReservationCard({ res, title, date, time, extra, isCancelling, onCancelClick, onConfirmCancel, onAbortCancel }: any) {
     const isHost = res.role === 'host';
     const ONE_HOUR = 60 * 60 * 1000;
-    const [timeLeft, setTimeLeft] = useState("");
-    const autoDeclinedRef = useRef(false);
     const participantCount = Array.isArray(res.participants) ? res.participants.length : res.participants;
     const reservationType = res.type === "coworking" ? "Co-Working" : (res.sport ? "Sports" : "General");
     const details = [
@@ -185,30 +278,6 @@ function ReservationCard({ res, title, date, time, extra, isCancelling, onCancel
 
     if (isExpiredCancelled) return null;
 
-    useEffect(() => {
-        if (isHost || !res.expiresAt) return;
-        
-        const timer = setInterval(() => {
-            const diff = new Date(res.expiresAt).getTime() - new Date().getTime();
-            
-            if (diff <= 0) {
-                setTimeLeft("Expired");
-                clearInterval(timer);
-                
-                // Automatic Decline Logic
-                if (!autoDeclinedRef.current && res.invitationId) {
-                    autoDeclinedRef.current = true;
-                    onRespond(res.invitationId, 'declined');
-                }
-            } else {
-                const mins = Math.floor((diff % 3600000) / 60000);
-                const secs = Math.floor((diff % 60000) / 1000);
-                setTimeLeft(`${mins}m ${secs}s`);
-            }
-        }, 1000);
-        return () => clearInterval(timer);
-    }, [res.expiresAt, isHost, res.invitationId, onRespond]);
-
     return (
         <div className={`bg-white rounded-[2rem] p-6 border transition-all ${isCancelling ? 'border-red-200 ring-2 ring-red-50' : 'border-gray-100 shadow-sm'} ${res.status === 'cancelled' ? 'opacity-40 grayscale pointer-events-none'
   : ''}`}>
@@ -219,11 +288,6 @@ function ReservationCard({ res, title, date, time, extra, isCancelling, onCancel
                         <span className={`px-3 py-1 rounded-full text-[10px] font-black uppercase border ${isHost ? 'bg-green-50 text-green-600 border-green-100' : 'bg-blue-50 text-blue-600 border-blue-100'}`}>
                             {isHost ? (res.status === 'cancelled' ? 'Cancelled' : 'Your Reservation') : `Invite from ${res.senderName}`}
                         </span>
-                        {!isHost && timeLeft && (
-                            <span className={`text-[10px] font-black flex items-center gap-1 ${timeLeft === "Expired" ? "text-red-500" : "text-orange-500 animate-pulse"}`}>
-                                <Timer size={14}/> {timeLeft === "Expired" ? "Offer Expired" : `Expires in: ${timeLeft}`}
-                            </span>
-                        )}
                     </div>
                     <div className="flex flex-wrap gap-4 text-xs font-bold text-gray-500">
                         <div className="flex items-center gap-1.5"><Calendar size={16} className="text-[#0070f3]" /> {date}</div>
@@ -244,41 +308,11 @@ function ReservationCard({ res, title, date, time, extra, isCancelling, onCancel
                 </div>
 
                 <div className="w-full md:w-auto">
-                    {isHost ? (
+                    {isHost && (
                         /* HOST INTERFACE: CANCEL BUTTON */
-                        (!isCancelling ? (
-                            <button onClick={onCancelClick} className="w-full md:w-auto flex items-center justify-center gap-2 px-6 py-3 text-red-500 font-bold hover:bg-red-50 rounded-2xl transition-colors">
+                        <button onClick={onCancelClick} className="w-full md:w-auto flex items-center justify-center gap-2 px-6 py-3 text-red-500 font-bold hover:bg-red-50 rounded-2xl transition-colors">
                                 <Trash2 size={18} /> Cancel Booking
                             </button>
-                        ) : (
-                            <div className="bg-red-50 p-4 rounded-2xl flex flex-col gap-3">
-                                <div className="flex items-center gap-2 text-red-600 font-bold text-sm">
-                                    <AlertCircle size={16} /> Confirm Cancellation?
-                                </div>
-                                <div className="flex gap-2">
-                                    <button onClick={onConfirmCancel} className="bg-red-500 text-white px-4 py-2 rounded-xl text-xs font-bold">Yes</button>
-                                    <button onClick={onAbortCancel} className="bg-white text-gray-600 px-4 py-2 rounded-xl text-xs font-bold border">No</button>
-                                </div>
-                            </div>
-                        ))
-                    ) : (
-                        /* INVITEE INTERFACE: ACCEPT/DECLINE BUTTONS */
-                        timeLeft !== "Expired" && (
-                          <div className="flex gap-2">
-                              <button 
-                                  onClick={() => onRespond(res.invitationId, 'accepted')}
-                                  className="flex items-center justify-center gap-2 px-6 py-3 bg-[#0070f3] text-white rounded-2xl font-black shadow-lg shadow-blue-100 hover:scale-105 transition-transform"
-                              >
-                                  <Check size={18} /> Accept
-                              </button>
-                              <button 
-                                  onClick={() => onRespond(res.invitationId, 'declined')}
-                                  className="flex items-center justify-center gap-2 px-6 py-3 bg-gray-100 text-gray-600 rounded-2xl font-black hover:bg-gray-200 transition-colors"
-                              >
-                                  <X size={18} /> Decline
-                              </button>
-                          </div>
-                        )
                     )}
                 </div>
             </div>

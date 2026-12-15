@@ -36,6 +36,13 @@ const ReservationSchema = new Schema(
       type: Date,
       default: null,
     },
+    // Why it was cancelled: "host" = the host cancelled it, "declined" = too many invitees
+    // said no (or did not answer in time). Old cancelled bookings have no reason (null).
+    cancelReason: {
+      type: String,
+      enum: ["host", "declined", null],
+      default: null,
+    },
   },
   { timestamps: true }
 );

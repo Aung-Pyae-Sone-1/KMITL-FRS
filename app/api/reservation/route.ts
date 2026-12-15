@@ -4,6 +4,7 @@ import Reservation from "@/models/Reservation";
 import Invitation from "@/models/Invitation";
 import User from "@/models/User";
 import { getSessionUser, unauthorized } from "@/lib/auth";
+import { expireOverdueInvitations } from "@/lib/invitations";
 
 // The server's own list of sports and how many players each needs (host included).
 // The browser shows the same numbers, but the server never trusts the browser for them.
@@ -41,6 +42,8 @@ export async function GET(req: Request) {
     }
 
     //CASE 2: Fetch the logged-in user's reservations
+    // First turn invitations whose hour passed into "expired" (and cancel bookings that now have too many "no").
+    await expireOverdueInvitations();
     const user = await User.findById(session.id);
     if (!user) {
       return NextResponse.json({
@@ -74,26 +77,65 @@ export async function GET(req: Request) {
 
     const receivedInvites = await Invitation.find({
       receiver: user._id,
-      status: "pending",
     })
+      .sort({ createdAt: -1 })
+      .limit(50)
       .populate("sender", "name")
       .populate("reservation")
       .lean();
 
     const invitations = receivedInvites
-      .filter((inv: any) => inv.reservation && inv.sender && inv.reservation.status !== "cancelled")
+      // Every answer state is returned (pending, accepted, declined, expired): the Invitations page
+      // groups them. "expired" ones of a cancelled booking are just noise, so they are left out.
+      .filter(
+        (inv: any) =>
+          inv.reservation &&
+          inv.sender &&
+          !(inv.reservation.status === "cancelled" && (inv.status === "expired" || inv.status === "pending")),
+      )
       .map((inv: any) => ({
         ...inv.reservation,
         id: inv.reservation._id.toString(),
         invitationId: inv._id.toString(),
         senderName: inv.sender.name,
         expiresAt: inv.expiresAt,
+        status: inv.status, // the invitation's status (not the booking's)
+        reservationStatus: inv.reservation.status,
         role: "invitee",
       }));
+
+    // Bookings I hosted that were cancelled (by me, or because too many invitees said no).
+    // Newest first, last 20. Invitations of host-cancelled bookings are deleted, so only
+    // auto-cancelled ones still show each invitee's answer.
+    const cancelledReservations = await Reservation.find({
+      hostEmail: user.email,
+      status: "cancelled",
+    })
+      .sort({ cancelledAt: -1 })
+      .limit(20)
+      .lean();
+
+    const cancelled = await Promise.all(
+      cancelledReservations.map(async (res: any) => {
+        const invites = await Invitation.find({ reservation: res._id })
+          .populate("receiver", "email")
+          .lean();
+        return {
+          ...res,
+          id: res._id.toString(),
+          role: "host",
+          invitationDetails: invites.map((i: any) => ({
+            email: i.receiver?.email || "Unknown",
+            status: i.status,
+          })),
+        };
+      }),
+    );
 
     return NextResponse.json({
       owned: ownedWithInvites,
       received: invitations,
+      cancelled,
     });
   } catch (error: any) {
     return NextResponse.json(
@@ -229,6 +271,7 @@ export async function DELETE(req: Request) {
     await Reservation.findByIdAndUpdate(id, {
       status: "cancelled",
       cancelledAt: new Date(),
+      cancelReason: "host",
     });
     await Invitation.deleteMany({ reservation: id });
 

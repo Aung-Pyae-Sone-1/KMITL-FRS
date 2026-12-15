@@ -47,6 +47,7 @@ One collection holds both kinds of booking. `type` tells them apart.
 | `facility`, `unit`, `userName` | String | Co-working only: display text (`Open Tables (HM-605)`, `Table 3`, the host's name) |
 | `status` | `"active"` or `"cancelled"`, default `"active"` | Cancel = soft delete |
 | `cancelledAt` | Date | Set on cancel |
+| `cancelReason` | `"host"`, `"declined"` or null | Why it was cancelled: the host did it, or too many invitees said no / did not answer. Old cancelled bookings have null (shown as plain "Cancelled") |
 | `createdAt`, `updatedAt` | Date | automatic |
 
 **Unique indexes (double-booking protection, updated 2026-12-15).** Both are *partial*: they only look at documents that are `status: "active"`, so a cancelled booking frees its slot.
@@ -63,7 +64,7 @@ If two people click at the same moment, MongoDB lets one in and rejects the othe
 | `sender` | ObjectId → User | |
 | `receiver` | ObjectId → User | |
 | `reservation` | ObjectId → Reservation | |
-| `status` | `pending | accepted | declined | expired`, default `pending` | `expired` is set when the reservation is cancelled automatically (invitations nobody answered yet). The 1-hour expiry itself is only checked when someone responds |
+| `status` | `pending | accepted | declined | expired`, default `pending` | `expired` is set (a) lazily once `expiresAt` has passed while still `pending`, and (b) when the reservation is cancelled automatically. Expired counts as a "no" for the more-than-half rule |
 | `expiresAt` | Date | now + 1 hour |
 | `createdAt`, `updatedAt` | Date | automatic |
 
@@ -79,7 +80,7 @@ Reservation --(hostEmail / hostName text)--> User     (no ObjectId reference)
 ## Rules enforced in code (not by the database)
 - One active reservation per `sport + date + timeSlot` (sports) or per co-working unit + date + slot: checked in the POST routes **and** guaranteed by the unique indexes above.
 - Cancelling a reservation deletes its invitations.
-- More than 50% declined invitations cancel the reservation; invitations still `pending` then become `expired` (and are hidden from invitees).
+- More than 50% declined invitations cancel the reservation; invitations still `pending` then become `expired` (and are hidden from invitees). Declined and expired invitations both count toward the 50%.
 
 ## Changing the schema
 Edit the file in `models/`, then update this document. There are no migrations; existing documents keep old fields until rewritten.
