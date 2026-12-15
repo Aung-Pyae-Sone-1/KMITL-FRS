@@ -6,6 +6,8 @@ const UserSchema = new mongoose.Schema(
     email: {
       type: String,
       unique: true,
+      lowercase: true,
+      trim: true,
     },
     role: {
       type: String,
@@ -23,6 +25,12 @@ const UserSchema = new mongoose.Schema(
     phoneNumber: {
       type: String, 
     },
+    // Password reset (see /api/forgot-password and /api/reset-password).
+    // Only a SHA-256 hash of the token is stored; the real token exists only in
+    // the link printed in the server terminal. select:false keeps these out of
+    // normal queries, so they are never sent to the browser by accident.
+    resetTokenHash: { type: String, select: false },
+    resetTokenExpiry: { type: Date, select: false },
     gender: {
       type: String,
       enum: ["male", "female", "other", "prefer-not-to-say"],

@@ -7,13 +7,12 @@ import { MembershipCategory } from "./ui/coworkspace";
 import { ExerciseCategory } from "./ui/exercise"; 
 import { ReservationSummary } from "./ui/reservation_summary"; 
 import { LogOut, FileText, ChevronLeft } from "lucide-react"; 
-import { useSession, signOut } from "next-auth/react"; 
 import { ProfilePage } from "./ui/profile_page";
-import { getRoleFromEmail } from "@/lib/user-role";
 
 type UserRole = "student" | "user";
 
 type CurrentUser = {
+  _id?: string;
   name: string;
   email: string;
   image?: string;
@@ -21,8 +20,8 @@ type CurrentUser = {
 };
 
 export default function Home() {
-  const { data: session } = useSession();
   const [isLoggedIn, setIsLoggedIn] = useState(false);
+  const [checkingSession, setCheckingSession] = useState(true);
   const [currentUser, setCurrentUser] = useState<CurrentUser | null>(null);
   const [activeCategory, setActiveCategory] = useState<string | null>(null);
   const [reservations, setReservations] = useState<any[]>([]);
@@ -30,22 +29,37 @@ export default function Home() {
   const [showProfile, setShowProfile] = useState(false);
 
   // --- Logic & Effects (Kept exactly as you had them) ---
+  // On page load, ask the server who we are (the login lives in an httpOnly cookie).
   useEffect(() => {
-    if (session?.user) {
-      setCurrentUser({
-        name: session.user.name || "",
-        email: session.user.email || "",
-        image: session.user.image || "",
-        role: ((session.user as { role?: UserRole }).role || getRoleFromEmail(session.user.email || "")) as UserRole,
+    let cancelled = false;
+    fetch("/api/auth/me")
+      .then(async (res) => {
+        if (!res.ok) return;
+        const data = await res.json();
+        if (!cancelled && data.user) {
+          setCurrentUser(data.user);
+          setIsLoggedIn(true);
+        }
+      })
+      .catch(() => {})
+      .finally(() => {
+        if (!cancelled) setCheckingSession(false);
       });
-      setIsLoggedIn(true);
-    }
-  }, [session]);
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   const fetchUserReservations = async () => {
     if (!currentUser) return;
     try {
-      const res = await fetch(`/api/reservation?email=${encodeURIComponent(currentUser.email)}`);
+      const res = await fetch("/api/reservation");
+      if (res.status === 401) {
+        // Session expired: back to the login screen.
+        setIsLoggedIn(false);
+        setCurrentUser(null);
+        return;
+      }
       const data = await res.json();
       const combined = [
         ...(data.owned || []).map((r: any) => ({ ...r, role: 'host' })),
@@ -63,8 +77,12 @@ export default function Home() {
     }
   }, [isLoggedIn, currentUser]);
 
-  const handleLogout = () => {
-    if (session) signOut();
+  const handleLogout = async () => {
+    await fetch("/api/auth/logout", { method: "POST" }).catch(() => {});
+    setReservations([]);
+    setActiveCategory(null);
+    setShowSummary(false);
+    setShowProfile(false);
     setIsLoggedIn(false);
     setCurrentUser(null);
   };
@@ -91,6 +109,7 @@ export default function Home() {
   };
 
   // --- 1. LOGIN GUARD (This is the only early return allowed) ---
+  if (checkingSession) return <div className="aurora-bg min-h-screen" />;
   if (!isLoggedIn) return <Login onLogin={(data) => { setCurrentUser(data); setIsLoggedIn(true); }} />;
 
   // --- 2. THE UNIFIED RENDER ---

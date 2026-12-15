@@ -5,7 +5,8 @@ import { useParams, useRouter } from "next/navigation";
 import { Lock, ShieldCheck, Eye, EyeOff } from "lucide-react";
 
 export default function ResetPasswordPage() {
-  const { token } = useParams();
+  const params = useParams<{ token: string }>();
+  const token = params.token;
   const router = useRouter();
   
   const [password, setPassword] = useState("");
@@ -27,6 +28,7 @@ export default function ResetPasswordPage() {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (password !== confirmPassword) return alert("Passwords do not match");
+    if (password.length < 6) return alert("Password must be at least 6 characters");
 
     setLoading(true);
     try {

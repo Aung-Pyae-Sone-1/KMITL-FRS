@@ -47,7 +47,7 @@ export function SportsCategory({ user, onAddReservation, onBack }: any) {
       timeSlot: formData.time,
       hostName: user.name,
       hostEmail: user.email,
-      minParticipants: config.minParticipants,
+      invitees: invitations.map((inv) => inv.email), // server re-checks the minimum players with this
     };
 
     try {
@@ -65,23 +65,31 @@ export function SportsCategory({ user, onAddReservation, onBack }: any) {
       const savedRes = await res.json();
 
       // 2. Send Invitations to each email added
+      const failedInvites: string[] = [];
       for (const inv of invitations) {
-        await fetch("/api/invitation/send", {
+        const inviteRes = await fetch("/api/invitation/send", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
-            senderId: user.id || user._id,
             email: inv.email,
             reservationId: savedRes._id
           }),
         });
+        if (!inviteRes.ok) {
+          const err = await inviteRes.json().catch(() => ({}));
+          failedInvites.push(`${inv.email} (${err.message || "failed"})`);
+        }
       }
 
       onAddReservation(savedRes);
       setSelectedSport(null);
       setInvitations([]);
       setFormData({ date: "", time: "" });
-      alert("Reservation confirmed and invites sent!");
+      alert(
+        failedInvites.length
+          ? `Reservation confirmed, but these invites failed: ${failedInvites.join(", ")}`
+          : "Reservation confirmed and invites sent!"
+      );
     } catch (err) {
       console.error(err);
       alert(err instanceof Error ? err.message : "Error saving reservation to database.");

@@ -3,22 +3,26 @@ import path from "path";
 import fs from "fs/promises";
 import User from "@/models/User"; 
 import  connectDB  from "@/lib/mongodb"; 
+import { getSessionUser, unauthorized } from "@/lib/auth";
 
 // Where avatars will be stored inside /public
 const AVATAR_DIR = path.join(process.cwd(), "public", "avatars");
 
 export async function POST(req: NextRequest) {
   try {
+    const session = getSessionUser(req);
+    if (!session) return unauthorized();
+
     await connectDB();
 
     const formData = await req.formData();
     const file = formData.get("avatar") as File | null;
-    const email = formData.get("email") as string | null;
+    const email = session.email; // always the logged-in user
 
     // --- Validation ---
-    if (!file || !email) {
+    if (!file) {
       return NextResponse.json(
-        { error: "Missing avatar file or email." },
+        { error: "Missing avatar file." },
         { status: 400 }
       );
     }
@@ -68,7 +72,7 @@ export async function POST(req: NextRequest) {
       { email },
       { image: publicPath },
       { new: true }   // return the updated document
-    ).lean();
+    ).select("-password").lean();
 
     if (!updatedUser) {
       // Clean up the saved file if the user wasn't found

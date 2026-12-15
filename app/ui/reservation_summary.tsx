@@ -28,8 +28,9 @@ export function ReservationSummary({ user, reservations, onBack, onCancelReserva
   };
 
   
-  const sportsReservations = reservations.filter((r: any) => r.sport && r.type !== "coworking");
-  const canteenReservations = reservations.filter((r: any) => r.type === "coworking" || r.canteen || r.totalSeats);
+  // Co-working bookings carry type "coworking" (they also have sport "Co-Working", so test type first).
+  const coworkingReservations = reservations.filter((r: any) => r.type === "coworking");
+  const sportsReservations = reservations.filter((r: any) => r.type !== "coworking");
 
   const StatBox = ({ label, count }: { label: string; count: number }) => (
     <div className="bg-white/10 backdrop-blur-md rounded-xl p-4 border border-white/20">
@@ -48,7 +49,7 @@ export function ReservationSummary({ user, reservations, onBack, onCancelReserva
             <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
               <StatBox label="Total" count={reservations.length} />
               <StatBox label="Sports" count={sportsReservations.length} />
-              <StatBox label="Canteen" count={canteenReservations.length} />
+              <StatBox label="Co-Working" count={coworkingReservations.length} />
             </div>
           </div>
         </div>
@@ -83,7 +84,9 @@ export function ReservationSummary({ user, reservations, onBack, onCancelReserva
                     extra={
                         <>
                         <div className="mt-2 flex gap-4 text-xs font-bold text-gray-400">
-                             <div className="flex items-center gap-1"><Users size={14}/> {res.participants} Participants</div>
+                             {res.role === 'host' && (
+                               <div className="flex items-center gap-1"><Users size={14}/> {1 + (res.invitationDetails || []).filter((i: any) => i.status === 'accepted').length} confirmed (min {res.minParticipants})</div>
+                             )}
                              {res.court && <div className="flex items-center gap-1"><MapPin size={14}/> Court {res.court}</div>}
                         </div>
                         {/* Host Only: Participant status list */}
@@ -112,14 +115,14 @@ export function ReservationSummary({ user, reservations, onBack, onCancelReserva
               </ReservationSection>
             )}
 
-            {/* Canteen Section */}
-            {canteenReservations.length > 0 && (
-              <ReservationSection title="Canteen Tables" icon={<Coffee />}>
-                {canteenReservations.map((res: any) => (
+            {/* Co-Working Section */}
+            {coworkingReservations.length > 0 && (
+              <ReservationSection title="Co-Working Spaces" icon={<Coffee />}>
+                {coworkingReservations.map((res: any) => (
                   <ReservationCard 
                     key={res._id || res.id} 
                     res={res}
-                    title={res.canteen} 
+                    title={res.facility || "Co-Working"} 
                     date={res.date} 
                     time={res.timeSlot || res.time}
                     isCancelling={cancellingId === (res._id || res.id)}
@@ -127,16 +130,6 @@ export function ReservationSummary({ user, reservations, onBack, onCancelReserva
                     onConfirmCancel={() => handleCancel(res._id || res.id)}
                     onAbortCancel={() => setCancellingId(null)}
                     onRespond={handleResponse}
-                    extra={
-                        <div className="mt-4 grid grid-cols-2 md:grid-cols-3 gap-2">
-                            {res.reservations?.map((table: any, idx: number) => (
-                                <div key={idx} className="p-3 bg-blue-50/50 border border-blue-100 rounded-xl">
-                                    <p className="text-[10px] font-black text-[#0070f3] uppercase tracking-tighter">Table {table.table}</p>
-                                    <p className="text-xs font-bold text-gray-600">Seats: {table.seats.join(", ")}</p>
-                                </div>
-                            ))}
-                        </div>
-                    }
                   />
                 ))}
               </ReservationSection>
