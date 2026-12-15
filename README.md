@@ -214,10 +214,3 @@ These are open items tracked in [plan.md](plan.md):
 - Co-working bookings made before 2026-12-15 have no `type` field; they show under Sports and can be cancelled or deleted (see docs/db.md).
 - Password reset has no email: the reset link is printed in the terminal running `npm run dev` (see "Forgot password" below).
 
-## Working on this project
-
-Everyone (people and AI threads) follows these rules:
-1. Read [plan.md](plan.md) and [progress.md](progress.md) before starting.
-2. When you change code, update the matching file in `docs/` (and this README if features, setup or rules change) in the same piece of work.
-3. Add a dated entry to [progress.md](progress.md) and tick or edit items in [plan.md](plan.md).
-4. Business rules stay as documented unless the project owner changes them.
