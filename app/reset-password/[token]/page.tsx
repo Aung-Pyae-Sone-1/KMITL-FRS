@@ -3,12 +3,14 @@
 import { MIN_PASSWORD_LENGTH } from "@/lib/password-rules";
 import { useState } from "react";
 import { useParams, useRouter } from "next/navigation";
+import { useNotify } from "@/app/ui/notifications";
 import { Lock, ShieldCheck, Eye, EyeOff } from "lucide-react";
 
 export default function ResetPasswordPage() {
   const params = useParams<{ token: string }>();
   const token = params.token;
   const router = useRouter();
+  const notify = useNotify();
   
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
@@ -28,8 +30,8 @@ export default function ResetPasswordPage() {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (password !== confirmPassword) return alert("Passwords do not match");
-    if (password.length < MIN_PASSWORD_LENGTH) return alert(`Password must be at least ${MIN_PASSWORD_LENGTH} characters`);
+    if (password !== confirmPassword) return notify("Passwords do not match", "error");
+    if (password.length < MIN_PASSWORD_LENGTH) return notify(`Password must be at least ${MIN_PASSWORD_LENGTH} characters`, "error");
 
     setLoading(true);
     try {
@@ -39,10 +41,10 @@ export default function ResetPasswordPage() {
         body: JSON.stringify({ token, password }),
       });
       const data = await res.json();
-      alert(data.message);
+      notify(data.message, res.ok ? "success" : "error");
       if (res.ok) router.push("/");
     } catch (err) {
-      alert("Something went wrong");
+      notify("Something went wrong", "error");
     } finally {
       setLoading(false);
     }

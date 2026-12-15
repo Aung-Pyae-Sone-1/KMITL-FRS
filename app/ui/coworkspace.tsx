@@ -11,6 +11,8 @@ import {
   Mic2,
   Users,
 } from "lucide-react";
+import { useNotify } from "./notifications";
+import { DatePicker, todayKey } from "./date-picker";
 
 type HubId = "hm" | "kllc";
 
@@ -113,11 +115,12 @@ function isPrivateRoom(space: CoworkingSpace | null) {
 }
 
 export function MembershipCategory({ user, onAddReservation }: MembershipCategoryProps) {
+  const notify = useNotify();
   const [selectedHub, setSelectedHub] = useState<HubId>("hm");
   const [selectedSpaceId, setSelectedSpaceId] = useState<string | null>(null);
   const [selectedUnit, setSelectedUnit] = useState<number | null>(null);
   const [formData, setFormData] = useState({
-    date: new Date().toISOString().split("T")[0],
+    date: todayKey(),
     time: "",
   });
 
@@ -133,12 +136,12 @@ export function MembershipCategory({ user, onAddReservation }: MembershipCategor
 
   const handleConfirmBooking = async () => {
     if (!selectedHub || !selectedSpace || !selectedUnit || !formData.time) {
-      alert("Please choose space, unit, date and time before confirming.");
+      notify("Please choose space, unit, date and time before confirming.", "error");
       return;
     }
 
     if (isPrivateRoom(selectedSpace) && user.role !== "student") {
-      alert("Private rooms are only available for student users.");
+      notify("Private rooms are only available for student users.", "error");
       return;
     }
 
@@ -174,17 +177,17 @@ export function MembershipCategory({ user, onAddReservation }: MembershipCategor
 
       const saved = await response.json();
       onAddReservation(saved);
-      alert(`Reservation confirmed for ${selectedSpace.unitLabel} ${selectedUnit}.`);
+      notify(`Reservation confirmed: ${selectedSpace.name} (${selectedSpace.location}), ${selectedSpace.unitLabel} ${selectedUnit}.`, "success");
 
       setSelectedUnit(null);
       setSelectedSpaceId(null);
       setFormData({
-        date: new Date().toISOString().split("T")[0],
+        date: todayKey(),
         time: "",
       });
     } catch (error) {
       console.error(error);
-      alert(error instanceof Error ? error.message : "Could not save reservation. Please try again.");
+      notify(error instanceof Error ? error.message : "Could not save reservation. Please try again.", "error");
     }
   };
 
@@ -225,11 +228,9 @@ export function MembershipCategory({ user, onAddReservation }: MembershipCategor
               <label className="text-[10px] font-black text-gray-400 uppercase flex items-center gap-1">
                 <Calendar size={12} /> Date
               </label>
-              <input
-                type="date"
+              <DatePicker
                 value={formData.date}
-                min={new Date().toISOString().split("T")[0]}
-                onChange={(event) => setFormData({ ...formData, date: event.target.value })}
+                onChange={(date) => setFormData({ ...formData, date })}
                 className="bg-gray-50 border border-gray-100 rounded-xl px-4 py-2 font-bold text-sm w-40 outline-none"
               />
             </div>
