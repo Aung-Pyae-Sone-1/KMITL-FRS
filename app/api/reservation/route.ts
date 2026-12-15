@@ -81,7 +81,7 @@ export async function GET(req: Request) {
       .lean();
 
     const invitations = receivedInvites
-      .filter((inv: any) => inv.reservation && inv.sender)
+      .filter((inv: any) => inv.reservation && inv.sender && inv.reservation.status !== "cancelled")
       .map((inv: any) => ({
         ...inv.reservation,
         id: inv.reservation._id.toString(),

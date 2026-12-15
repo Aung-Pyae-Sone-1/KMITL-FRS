@@ -24,6 +24,12 @@ export async function POST(req: Request) {
       return NextResponse.json({ message: "Invitation expired or not found" }, { status: 410 });
     }
 
+    // A reservation that is already cancelled can no longer be answered.
+    const reservation = await Reservation.findById(invite.reservation);
+    if (!reservation || reservation.status === "cancelled") {
+      return NextResponse.json({ message: "This reservation was cancelled" }, { status: 410 });
+    }
+
     invite.status = response;
     await invite.save();
 
@@ -33,7 +39,16 @@ export async function POST(req: Request) {
       const declinedCount = allInvites.filter(i => i.status === "declined").length;
       
       if (declinedCount > allInvites.length / 2) {
-        await Reservation.findByIdAndUpdate(invite.reservation, { status: "cancelled" });
+        await Reservation.findByIdAndUpdate(invite.reservation, {
+          status: "cancelled",
+          cancelledAt: new Date(),
+        });
+        // Nobody should keep seeing an answerable invitation to a cancelled booking.
+        // Already-answered ones (accepted/declined) keep their status as a record.
+        await Invitation.updateMany(
+          { reservation: invite.reservation, status: "pending" },
+          { status: "expired" }
+        );
       }
     }
 
