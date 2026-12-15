@@ -1,37 +1,197 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# KMITL-FRS: KMITL Facility Reservation System
 
-## Getting Started
+A full-stack web app where KMITL students and visitors reserve **sports courts**, **co-working spaces**, and see **gym / pool information**. One Next.js project holds the screens (React) and the server (API routes), backed by MongoDB.
 
-First, run the development server:
+> **Want to run it right now? → [Jump to "Run it locally"](#run-it-locally)**
 
+## Navigation
+
+| Section | |
+|---|---|
+| **[Run it locally](#run-it-locally)** | Install, configure, start, first use, troubleshooting |
+| [What the app does](#what-the-app-does) | Features and business rules |
+| [Tech stack](#tech-stack) | Tools and versions |
+| [Project structure](#project-structure) | Where things live |
+| [Documentation for each part](#documentation-for-each-part) | `docs/` and the shared plan and progress files |
+| [Known gaps](#known-gaps) | What is unfinished |
+| [Working on this project](#working-on-this-project) | Rules for keeping docs in sync |
+
+---
+
+## Run it locally
+
+You need three things: **Node.js**, **a MongoDB database**, and a **`.env.local`** file. Total time: about 10 minutes.
+
+### 1. Install Node.js
+Install Node.js **20 or newer** (22 LTS recommended) from <https://nodejs.org>. Check:
 ```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+node -v    # should print v20.x or higher
+npm -v
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+### 2. Get a MongoDB database (pick ONE)
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+**Option A: MongoDB Atlas (free cloud database, no install)**
+1. Create a free account at <https://www.mongodb.com/atlas> and create a free **M0** cluster.
+2. *Database Access* → add a database user (username + password).
+3. *Network Access* → add your current IP (or `0.0.0.0/0` for local testing only).
+4. *Connect* → *Drivers* → copy the connection string. It looks like
+   `mongodb+srv://USER:PASSWORD@cluster0.xxxxx.mongodb.net/kmitl-frs?retryWrites=true&w=majority`
+   (put your own password in, and keep a database name such as `kmitl-frs` after the `/`).
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+**Option B: MongoDB on your own computer**
+- With Docker: `docker run -d --name kmitl-mongo -p 27017:27017 mongo:7`
+- Or install MongoDB Community Server from <https://www.mongodb.com/try/download/community> and start it.
+- Your connection string is then: `mongodb://127.0.0.1:27017/kmitl-frs`
 
-## Learn More
+### 3. Install dependencies
+From the project folder (the one containing `package.json`):
+```bash
+npm install
+```
 
-To learn more about Next.js, take a look at the following resources:
+### 4. Create `.env.local`
+Create a file named exactly `.env.local` in the project root (next to `package.json`):
+```env
+# Required
+MONGODB_URI=mongodb://127.0.0.1:27017/kmitl-frs
+JWT_SECRET=put-a-long-random-string-here
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+# Optional: only needed for "Sign in with Google"
+GOOGLE_CLIENT_ID=your-google-client-id.apps.googleusercontent.com
+NEXT_PUBLIC_GOOGLE_CLIENT_ID=your-google-client-id.apps.googleusercontent.com
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+# Optional: stop creating new accounts once this many users exist (unset = no limit)
+# e.g. 37 = the 7 demo accounts + 30 more
+MAX_USERS=37
+```
+- `JWT_SECRET` can be any long random text. Generate one with `node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"`.
+- **Without the Google variables the app still works**: email + password sign-up and login do not need them. The Google button will just say it is not configured.
+- Never commit `.env.local` or share it. It holds secrets.
+- Restart the dev server after you change this file.
+- Login uses a **cookie named `session`** set by the server, so there is no token to configure on the browser side.
 
-## Deploy on Vercel
+### 5. (Optional) Test the database connection
+```bash
+node test-mongo.js
+```
+It prints `✅ MongoDB connected` or the error. (Note: it also prints your connection string, so don't paste its output publicly.)
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+### 6. Create the demo accounts (optional but recommended)
+```bash
+npm run seed:demo
+```
+This creates (or resets) 7 accounts: `student1@kmitl.ac.th` to `student6@kmitl.ac.th` (role **student**) and `visitor@example.com` (role **user**). **Each password is the part of the email before the @**: `student1`, `student2`, ... `student6`, and `visitor`. They are simple on purpose, for local use only. The script touches only those 7 emails, so it is safe to run again.
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
-# Softdev
+### 7. Start the app
+```bash
+npm run dev
+```
+Open <http://localhost:3000>.
+
+### 8. First use
+1. Log in with a demo account, or choose **Sign up** and create your own (name, email, password; you are logged in straight away).
+   - An email ending in **`@kmitl.ac.th`** becomes a **Student** (can book private co-working rooms). Any other email is a **User**.
+2. Pick a category on the dashboard and make a booking.
+3. To test invitations, book Football or Volleyball (6 players) or Badminton (4) as `student1@kmitl.ac.th` and invite `student2@kmitl.ac.th`, `student3@kmitl.ac.th`, and so on. Then log in as each of them (use a private window for a second session) to accept or decline.
+4. Refreshing the page keeps you logged in for 7 days or until you press Logout.
+
+### Other commands
+| Command | What it does |
+|---|---|
+| `npm run dev` | Development server with hot reload (port 3000) |
+| `npm run build` | Production build (also type-checks) |
+| `npm run start` | Serve the production build (run `build` first) |
+| `npm run lint` | Run ESLint |
+| `npm run seed:demo` | Create or reset the 7 demo accounts (password = text before the @) |
+
+### Forgot password (local, no email)
+1. On the login page click **Forgot Password?**, type the account's email, send.
+2. Look at the terminal running `npm run dev`: it prints `[password reset] Link for ... http://localhost:3000/reset-password/<token>`.
+3. Open that link within 15 minutes, choose a new password (6+ characters). The link works once.
+
+### Troubleshooting
+| Symptom | Likely cause and fix |
+|---|---|
+| `Please define MONGODB_URI in .env.local` | The file is missing, misnamed (it must be `.env.local`), or not in the project root |
+| Requests hang about 30 seconds, then "Server error" | MongoDB is not reachable: start it, or fix the connection string / Atlas IP allow-list. Try `node test-mongo.js` |
+| Login says "Server error" | Usually `JWT_SECRET` is missing in `.env.local`, or MongoDB is unreachable. Check the terminal running `npm run dev` for the message |
+| "Sign-up is full" | `MAX_USERS` is set and that many users already exist. Raise or remove it |
+| "Google Client ID is not configured" | Optional Google variables are not set. Use email + password instead |
+| Port 3000 already in use | `npm run dev -- -p 3001` |
+| `npm install` fails on `bcrypt` | Use Node 20 or newer; on Linux make sure `python3`, `make` and a C++ compiler exist |
+| Avatar upload works but picture disappears after deploy | Avatars are saved in `public/avatars/` on local disk; fine locally, not on serverless hosts |
+
+---
+
+## What the app does
+
+- **Accounts:** register / log in with email and password, or with Google. Role is decided by email domain: `@kmitl.ac.th` = **student**, anything else = **user**. The server keeps you logged in with an httpOnly `session` cookie (7 days). New accounts stop being created once `MAX_USERS` users exist (if set).
+- **Demo accounts:** 7 accounts created by `npm run seed:demo` (6 students and 1 visitor), enough to demo invitations and the decline rule.
+- **Guide page (`/guide`):** lists the 7 demo accounts and roles, each account's password (the text before the @ in its email), a warning about the sign-up limit (flooding protection), and what to try. The login page has a link to it at the top.
+- **Sports:** football, volleyball (min **6** players each), badminton (min **4**), table tennis (min **2**). The host picks a date and an hourly slot (06:00 to 19:00), adds invitee emails (host + invitees must reach the minimum), and the booking is created. One active booking per sport, date and slot.
+- **Invitations:** invitees see pending invitations under My Reservations and accept or decline. An invitation expires **1 hour** after it is sent. If **more than 50%** of the invitations to a reservation are declined, the reservation is cancelled automatically.
+- **Co-working:** hubs **HM** (Private Room ×2, Open Tables HM-605 ×12, Open Tables HM 7th Floor ×6) and **KLLC** (Meeting Room ×2, Karaoke Room ×1, Game Room ×1). Hourly slots 06:00 to 19:00. **Private rooms are for students only.**
+- **Exercise:** information page for the gym and swimming pool (hours and fees). It is not bookable.
+- **My Reservations:** reservations you host, reservations you were invited to, accept/decline, cancel.
+- **Cancelling:** a reservation can be cancelled by the user. It is marked `cancelled`, its invitations are removed and the slot becomes free again. **There is no penalty or ban** (this rule was removed on 2026-12-15).
+- **Profile:** edit name, date of birth, address, phone, gender; upload an avatar (JPG/PNG/WEBP/GIF, max 5 MB).
+
+## Tech stack
+
+| Layer | Tool |
+|---|---|
+| Framework | Next.js 16 (App Router), React 19, TypeScript 5 |
+| Styling | Tailwind CSS 4, lucide-react icons |
+| Database | MongoDB with Mongoose 9 |
+| Auth | bcrypt (passwords), jsonwebtoken (JWT in an httpOnly cookie), google-auth-library (Google ID token). NextAuth was removed |
+| Tooling | ESLint 9, dotenv |
+
+## Project structure
+
+```
+KMITL-FRS/
+├─ app/
+│  ├─ page.tsx                 App shell: login gate, navbar, dashboard, view switching
+│  ├─ layout.tsx, globals.css
+│  ├─ ui/                      React components (login, sport, coworkspace, exercise,
+│  │                           reservation_summary, profile_page, invitation_list)
+│  ├─ guide/page.tsx           Public guide: demo accounts and sign-up limit warning
+│  ├─ reset-password/[token]/  Reset-password page (opened from the link printed in the terminal)
+│  ├─ auth/google/route.ts     Google login endpoint
+│  └─ api/                     login, register, forgot-password, reset-password, reservation, coworkspace,
+│                              invitation/{send,respond}, user/{update,upload-avatar}, auth/{me,logout}
+├─ models/                     Mongoose schemas: User, Reservation, Invitation
+├─ lib/                        mongodb.ts (connection), auth.ts (session cookie + who-is-calling), user-role.ts (role from email)
+├─ scripts/                    seed-demo.js (demo accounts)
+├─ docs/                       frontend.md, backend.md, db.md
+├─ public/                     Static files (and uploaded avatars)
+├─ plan.md, progress.md        Shared plan and change log for everyone working here
+└─ package.json, tsconfig.json, next.config.ts, eslint.config.mjs, postcss.config.mjs, test-mongo.js
+```
+
+## Documentation for each part
+
+| File | Covers |
+|---|---|
+| [docs/frontend.md](docs/frontend.md) | Pages, components, state, how the UI calls the API |
+| [docs/backend.md](docs/backend.md) | Every API route, authentication, business rules, environment variables |
+| [docs/db.md](docs/db.md) | MongoDB collections, fields, relationships |
+| [plan.md](plan.md) | Goals, decisions, and the to-do roadmap |
+| [progress.md](progress.md) | Dated log of what has been done |
+
+## Known gaps
+
+These are open items tracked in [plan.md](plan.md):
+- Login, sign-up and Google login are rate limited (login: 5 tries per email and 20 per IP per 15 minutes; register: 5 per hour per IP). After 5 wrong passwords an account is locked for up to 15 minutes, even for the right password. If you lock yourself out while testing, wait or run `db.ratelimits.deleteMany({})` in MongoDB (see docs/backend.md, "Rate limiting").
+- Co-working bookings made before 2026-12-15 were saved without their co-working fields; they show under Sports and can be cancelled or deleted (see docs/db.md).
+- Password reset has no email: the reset link is printed in the terminal running `npm run dev` (see "Forgot password" below).
+- Exercise has no booking.
+
+## Working on this project
+
+Everyone (people and AI threads) follows these rules:
+1. Read [plan.md](plan.md) and [progress.md](progress.md) before starting.
+2. When you change code, update the matching file in `docs/` (and this README if features, setup or rules change) in the same piece of work.
+3. Add a dated entry to [progress.md](progress.md) and tick or edit items in [plan.md](plan.md).
+4. Business rules stay as documented unless the project owner changes them.

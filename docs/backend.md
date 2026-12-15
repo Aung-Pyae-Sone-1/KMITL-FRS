@@ -1,0 +1,124 @@
+# Backend
+
+The backend is the set of **Next.js API routes** (`route.ts` files exporting `GET`, `POST`, `PATCH`, `DELETE`). Each returns JSON. There is no separate server. Last updated: 2026-12-15 (server-side login added, NextAuth removed, penalty removed).
+
+## Environment variables
+| Variable | Used by | Required |
+|---|---|---|
+| `MONGODB_URI` | `lib/mongodb.ts`, `scripts/seed-demo.js` | **Yes** |
+| `JWT_SECRET` | `lib/auth.ts` (signs and checks the session cookie). `NEXTAUTH_SECRET` is still accepted as a fallback for old `.env.local` files | **Yes** |
+| `GOOGLE_CLIENT_ID` | `/auth/google` | For Google login |
+| `NEXT_PUBLIC_GOOGLE_CLIENT_ID` | browser (`login.tsx`) | For Google login |
+| `MAX_USERS` | `lib/auth.ts` `checkSignupAllowed()` | Optional. When set, no new account is created once that many users exist (register and first Google sign-in). Unset = no limit |
+
+## Helpers (`lib/`)
+- `mongodb.ts`: cached `connectDB()`.
+- `user-role.ts`: `getRoleFromEmail(email)` returns `"student"` if the email ends with `@kmitl.ac.th`, else `"user"`.
+- `auth.ts`: the login system.
+  - `createSessionToken(user)` signs a 7-day JWT `{sub (user id), email, name, role}`.
+  - `setSessionCookie(res, token)` / `clearSessionCookie(res)`: cookie `session`, `httpOnly`, `sameSite=lax`, `secure` in production, path `/`, 7 days.
+  - `getSessionUser(req)` reads and verifies the cookie and returns `{id, email, name, role}` or `null`. **Every protected route calls this first and answers 401 (`unauthorized()`) when it is null.**
+  - `checkSignupAllowed()` implements the `MAX_USERS` cap.
+
+## Authentication
+1. **Email + password:** `/api/register` stores a bcrypt hash and logs the new user in. `/api/login` compares the password and logs in. Both set the `session` cookie and return the user (`_id, name, email, image, role`); the token itself is **not** returned to the page.
+2. **Google:** the browser gets a Google ID token; `/auth/google` verifies it (`google-auth-library`, audience `GOOGLE_CLIENT_ID`, verified email), finds or creates the user (subject to `MAX_USERS`), and sets the same cookie.
+3. **Restore on refresh:** the page calls `GET /api/auth/me`; the server reads the cookie and returns the user (without the password hash), or 401.
+4. **Logout:** `POST /api/auth/logout` clears the cookie.
+
+**Rule for every route:** who is calling comes from the cookie, never from the request body or query string.
+
+Notes: the cookie is httpOnly, so page JavaScript cannot read it. `sameSite=lax` means other websites cannot make the browser send it on cross-site POSTs. Emails are lower-cased and trimmed at login/registration and by the User schema. Login, register and Google login are rate limited (see [Rate limiting](#rate-limiting)).
+
+## Rate limiting
+**The problem:** anyone can call `/api/login` as fast as they like and try thousands of passwords, or call `/api/register` in a loop to fill the database. Rate limiting means "after N tries in a time window, say no for a while".
+
+**Where the counters live, and why.** A counter must survive between requests. The simplest idea is a JavaScript variable (in-memory). That works with one server process, which is how you run locally. On a host like Vercel each request can run on a different short-lived instance, each with its own memory, so an attacker would get N tries per instance. We therefore keep counters in MongoDB, which every instance already shares. The options, honestly compared:
+
+| Option | Good | Bad |
+|---|---|---|
+| In-memory variable | Fastest, zero setup | Per instance, lost on restart; useless on serverless |
+| **MongoDB counter (chosen)** | No new service or secret; shared by all instances | One extra database round trip per protected request |
+| Redis / Upstash | Fastest shared counter, built for this | A new account, new secret and new moving part |
+
+**How it works** (`lib/rate-limit.ts`). Collection `ratelimits`, one document per key: `{key, count, expiresAt}`. Each attempt runs ONE atomic update: if the document is missing or its window has ended, start it at count 1 with `expiresAt = now + window`; otherwise add 1. Atomic matters: if we first read the count and then wrote it, 30 simultaneous requests could all read "4" and all be allowed. (We tested this: 30 parallel guesses gave exactly 5 allowed.) The TTL index lets MongoDB delete old documents, but it only runs about once a minute, so the "has the window ended?" test is done inside the update, not left to the TTL.
+
+**Keys and limits** (the table is `LIMITS` in `lib/rate-limit.ts`; windows are fixed, not sliding):
+| Route | Key | Limit |
+|---|---|---|
+| `/api/login` | `login:ip:<ip>` | 20 attempts per 15 min |
+| `/api/login` | `login:email:<sha256 of lower-cased email>` | 5 attempts per 15 min |
+| `/api/register` | `register:ip:<ip>` | 5 per hour |
+| `/auth/google` | `google:ip:<ip>` | 20 per 15 min |
+
+- Login counts every attempt before checking the password (so parallel guesses cannot slip through). A **successful** login deletes the email counter and gives the IP its hit back. The IP counter is deliberately not cleared, so an attacker cannot wipe it by logging into their own account in between.
+- The IP is checked first, so a blocked IP cannot make the database grow with new email counters. Emails are hashed so raw addresses are not stored in the counter collection.
+- Register counts every attempt, even invalid ones, so junk floods are throttled too.
+
+**What the caller sees:** HTTP **429**, header `Retry-After: <seconds>`, body `{"message":"Too many attempts. Please try again in about N minutes."}`. The login page shows `data.message` in an alert, so no frontend change was needed.
+
+**Fail-open choice.** If the limiter's own database call throws, we log `RATE_LIMIT_ERROR` and let the request through. If MongoDB is truly down, login fails anyway because the route needs the database, so "fail-closed" would add no protection there. It would only turn a small limiter-only fault into "nobody can log in". For a small demo, availability wins; the logged error tells you to look.
+
+**Trade-offs to know:**
+- **Lockout:** once an email has used its 5 tries, even the right password is refused until the window ends (up to 15 minutes). That is the price of per-account limiting: someone can lock a victim out of one account.
+- **Shared IPs:** many students on one campus network share an IP, so the per-IP limits (20 logins per 15 min) could trip for innocent users. Raise the limit if that happens.
+- **The IP must be trusted:** we read the first entry of `x-forwarded-for`. On Vercel the platform sets it, so it is reliable. On a plain server with no proxy a client can send a fake header, so locally the per-IP limits can be sidestepped (the per-email limit still works). Fine for local use.
+- Fixed windows allow a burst across a window boundary; acceptable here.
+
+**Changing the limits:** edit the numbers in `LIMITS` in `lib/rate-limit.ts` (`limit` = tries, `windowSec` = seconds) and restart. There are no environment variables. To reset a locked account while testing, delete its document: use MongoDB to run `db.ratelimits.deleteMany({})`, or wait for the window.
+
+## API reference
+"Login required" means a valid `session` cookie, otherwise **401** `{message:"Please log in."}`.
+
+### Auth and users
+| Route | Method | Login | Body / query | Behaviour | Responses |
+|---|---|---|---|---|---|
+| `/api/register` | POST | no | `name, email, password, confirmPassword` | Required fields; passwords must match; email unique; `MAX_USERS` cap; bcrypt hash (cost 10); role from email; sets cookie | 201 `{user}`; 400; 403 sign-up full; 429 too many; 500 |
+| `/api/login` | POST | no | `email, password` | `bcrypt.compare`; same error for unknown email, Google-only account and wrong password; refreshes role; sets cookie | 200 `{user}`; 400; 401 "Invalid email or password"; 429 too many; 500 |
+| `/auth/google` | POST | no | `credential` | Verify Google token, find or create user, set cookie. Path has no `/api` | 200 `{user}`; 400; 401; 403 sign-up full; 429 too many; 500 |
+| `/api/auth/me` | GET | yes | | Current user without password | 200 `{user}`; 401 |
+| `/api/auth/logout` | POST | no | | Clears the cookie | 200 |
+| `/api/forgot-password` | POST | no | `email` | Step 1 of password reset. If the email exists: makes a random token, stores only its SHA-256 hash + a 15-minute expiry on the user, and **prints the link `<origin>/reset-password/<token>` in the server terminal** (no email service). The reply is identical whether or not the email exists | 200 generic message; 400 no email; 500 |
+| `/api/reset-password` | POST | no | `token, password` | Step 2. Hashes the token, finds a user with that hash and an unexpired expiry, sets the new bcrypt password and removes the token in one atomic update (single use). Password must be ≥ 6 characters. Existing session cookies are not revoked | 200; 400 bad/expired token or short password; 500 |
+| `/api/user/update` | PATCH | yes | any of `name, dob, address, phoneNumber, gender` | Updates **the logged-in user** only, and only those fields. Returns the user without password | 200 `{user}`; 404; 500 |
+| `/api/user/upload-avatar` | POST (multipart) | yes | `avatar` file | For the logged-in user. jpeg/png/webp/gif ≤ 5 MB; writes `public/avatars/<email>_<time>.<ext>`; removes the old file; saves URL. Returns user without password | 200 `{user}`; 400; 404; 500 |
+
+### Sports reservations: `/api/reservation` (login required)
+| Method | Input | Behaviour |
+|---|---|---|
+| GET | `?date=&sport=` | `{slots:[timeSlot,...]}` of active bookings for that sport and date |
+| GET | (no query) | `{owned, received}` for the logged-in user. `owned`: active reservations with `hostEmail` = your email, each with `invitationDetails[{email,status}]`. `received`: your **pending** invitations with the reservation, `senderName`, `invitationId`, `expiresAt` |
+| POST | `sport, date, timeSlot, invitees` | Host is the logged-in user. `sport` must be one of Football, Volleyball, Badminton, Table Tennis (400). **Minimum players enforced on the server:** `invitees` is a list of emails; the host plus the different, registered people in it must reach the sport's minimum (Football 6, Volleyball 6, Badminton 4, Table Tennis 2), otherwise 400. `minParticipants` in the body is ignored; the server uses its own table. 409 if an active sports booking has the same sport, date and slot (also when the database's unique index catches a simultaneous request). The invitations themselves are still sent afterwards through `/api/invitation/send` |
+| DELETE | `?id=` | **Only the host** (403 otherwise). Marks `cancelled` with `cancelledAt` and deletes its invitations. Response `{message:"Canceled"}`. No penalty. 400 no id; 404 not found; 200 if already cancelled |
+
+### Co-working: `/api/coworkspace` (login required; `route.ts` delegates to `coworkspace.ts`)
+- **Server space list** (must match the UI list): `hm-private-room` (2), `hm-605-table` (12), `hm-7f-table` (6) for hub HM; `kllc-meeting-room` (2), `kllc-karaoke` (1), `kllc-game-room` (1) for hub KLLC.
+- **POST** `{hub, spaceId, unitNumber, date, time, ...}`: host is the logged-in user. All fields required; `spaceId` must belong to `hub`; **"Private Room" requires role `student`** (403); unit between 1 and the space's total; 409 on conflict; creates the reservation with `type:"coworking"`, `hub`, `spaceId`, `unitNumber`, `facility`, `unit`, `userName`, minimum 1. 409 on conflict, also when the unique index catches a simultaneous request.
+- **GET** `?hub=&date=&time=&spaceId=`: lists active (not cancelled) `type:"coworking"` reservations matching the filters, newest first, without `hostEmail`. The screens do not call it yet.
+
+### Invitations (login required)
+| Route | Method | Body | Behaviour |
+|---|---|---|---|
+| `/api/invitation/send` | POST | `email, reservationId` | Sender is the logged-in user. The reservation must exist, be active, and be **hosted by the sender** (403). Receiver found by email (404). 409 if already invited. Creates a `pending` invitation expiring in 1 hour |
+| `/api/invitation/respond` | POST | `invitationId, response` | `response` must be `accepted` or `declined` (400). Only the **receiver** can respond (403). 410 if missing or expired. On `declined`, if declined invitations are **more than half** of all invitations for that reservation, the reservation becomes `cancelled` |
+
+## Business rules (server side)
+- Role from email domain; only students book private co-working rooms.
+- One active booking per sport, date and slot.
+- Only the host cancels a reservation or invites people to it; only the invitee answers an invitation.
+- Invitation expiry 1 hour; more than 50% declines cancel the reservation.
+- Cancellation: soft delete, frees the slot, **no penalty or ban**.
+- Minimum participants per sport is enforced in the browser only (`sport.tsx`), not by the server.
+- Sign-up stops at `MAX_USERS` accounts when that variable is set.
+
+## Scripts
+`scripts/seed-demo.js` (`npm run seed:demo`): upserts 7 demo users (`student1..6@kmitl.ac.th` as students, `visitor@example.com` as user). Each password is the part of the email before the @ (`student1`, ..., `visitor`), stored as a bcrypt hash. Touches only those emails. Local use only.
+
+## Removed on 2026-12-15
+- NextAuth (`/api/auth/[...nextauth]`, `SessionProvider`, the `next-auth` package).
+- `/api/reservation/[Id]` (duplicate cancel route that the UI never used).
+- The cancellation penalty.
+- The `localStorage["authToken"]` token.
+
+## Known gaps (backend)
+Tracked in [plan.md](../plan.md): no unique index against double booking; reset links are printed in the terminal, not emailed (fine locally); avatars stored on local disk; inconsistent error shapes (`message` vs `error`);  no automated tests; minimum participants not enforced on the server.
