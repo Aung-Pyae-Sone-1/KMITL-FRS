@@ -42,3 +42,7 @@ next-env.d.ts
 
 # public
 /public/avatars
+
+# .md files
+plan.md
+progress.md

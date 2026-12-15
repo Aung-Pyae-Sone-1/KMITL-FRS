@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import crypto from "crypto";
 import connectDB from "@/lib/mongodb";
 import User from "@/models/User";
+import { LIMITS, getClientIp, hit, keyPart, tooManyRequests } from "@/lib/rate-limit";
 
 // How long a reset link works.
 const RESET_MINUTES = 15;
@@ -22,11 +23,27 @@ export async function POST(req: Request) {
   });
 
   try {
+    // Throttle first, for every request, so a flood cannot spam the terminal or the database.
+    const ipHit = await hit(
+      `forgot:ip:${getClientIp(req)}`,
+      LIMITS.forgotPerIp.limit,
+      LIMITS.forgotPerIp.windowSec
+    );
+    if (!ipHit.allowed) return tooManyRequests(ipHit.retryAfterSec);
+
     const body = await req.json().catch(() => ({}));
     const email = typeof body?.email === "string" ? body.email.trim().toLowerCase() : "";
     if (!email) {
       return NextResponse.json({ message: "Please enter your email." }, { status: 400 });
     }
+
+    // Per email too. It counts whether or not the account exists, so the 429 reveals nothing.
+    const emailHit = await hit(
+      `forgot:email:${keyPart(email)}`,
+      LIMITS.forgotPerEmail.limit,
+      LIMITS.forgotPerEmail.windowSec
+    );
+    if (!emailHit.allowed) return tooManyRequests(emailHit.retryAfterSec);
 
     await connectDB();
     const user = await User.findOne({ email }).select("_id email");

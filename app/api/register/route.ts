@@ -7,6 +7,7 @@ import User from "@/models/User";
 import { getRoleFromEmail } from "@/lib/user-role";
 import { checkSignupAllowed, createSessionToken, setSessionCookie } from "@/lib/auth";
 import { LIMITS, getClientIp, hit, tooManyRequests } from "@/lib/rate-limit";
+import { MIN_PASSWORD_LENGTH } from "@/lib/password-rules";
 
 export async function POST(req: Request) {
   try {
@@ -25,6 +26,14 @@ export async function POST(req: Request) {
     if (!name || !email || !password || !confirmPassword) {
       return NextResponse.json(
         { message: "Missing required fields" },
+        { status: 400 }
+      );
+    }
+
+    // The browser form checks the length too, but only this server check can be trusted.
+    if (typeof password !== "string" || password.length < MIN_PASSWORD_LENGTH) {
+      return NextResponse.json(
+        { message: `Password must be at least ${MIN_PASSWORD_LENGTH} characters.` },
         { status: 400 }
       );
     }

@@ -1,5 +1,6 @@
 "use client";
 
+import { MIN_PASSWORD_LENGTH } from "@/lib/password-rules";
 import { useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { Lock, ShieldCheck, Eye, EyeOff } from "lucide-react";
@@ -17,7 +18,7 @@ export default function ResetPasswordPage() {
   // Reusing your strength logic
   const getStrength = (pw: string) => {
     if (!pw) return { label: "", color: "bg-gray-200", width: "0%" };
-    if (pw.length < 6) return { label: "Weak", color: "bg-red-500", width: "30%" };
+    if (pw.length < MIN_PASSWORD_LENGTH) return { label: "Weak", color: "bg-red-500", width: "30%" };
     if (pw.length < 10) return { label: "Medium", color: "bg-yellow-500", width: "60%" };
     return { label: "Strong", color: "bg-green-500", width: "100%" };
   };
@@ -28,7 +29,7 @@ export default function ResetPasswordPage() {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (password !== confirmPassword) return alert("Passwords do not match");
-    if (password.length < 6) return alert("Password must be at least 6 characters");
+    if (password.length < MIN_PASSWORD_LENGTH) return alert(`Password must be at least ${MIN_PASSWORD_LENGTH} characters`);
 
     setLoading(true);
     try {

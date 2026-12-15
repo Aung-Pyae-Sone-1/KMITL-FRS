@@ -214,14 +214,14 @@ export default function Home() {
           <div className="max-w-6xl mx-auto p-6">
             {activeCategory === 'sports' && <SportsCategory user={currentUser!} onAddReservation={fetchUserReservations} onBack={() => setActiveCategory(null)} />}
             {activeCategory === 'membership' && <MembershipCategory user={currentUser!} onAddReservation={fetchUserReservations} onBack={() => setActiveCategory(null)} />}
-            {activeCategory === 'exercise' && <ExerciseCategory user={currentUser!} onAddReservation={fetchUserReservations} onBack={() => setActiveCategory(null)} />}
+            {activeCategory === 'exercise' && <ExerciseCategory />}
           </div>
         ) : (
           /* DASHBOARD VIEW (Only shows if none of the above are active) */
           <div className="max-w-6xl mx-auto py-12 px-6">
             <header className="glass-panel mb-12 rounded-[2.5rem] p-10 text-center">
               <h1 className="text-3xl font-bold text-gray-900 mb-2">KMITL Facility Reservation System</h1>
-              <p className="text-gray-500 font-medium">King Mongkut's Institute of Technology Ladkrabang</p>
+              <p className="text-gray-500 font-medium">King Mongkut&apos;s Institute of Technology Ladkrabang</p>
               <div className="mt-4 inline-block bg-gray-50 px-4 py-1.5 rounded-full border border-gray-100 text-xs text-gray-400">
                 Logged in as: <span className="text-blue-600 font-semibold">{currentUser?.email}</span>
               </div>
@@ -230,7 +230,7 @@ export default function Home() {
             <div className="grid grid-cols-1 md:grid-cols-3 gap-6 mb-12">
               <CategoryCard title="Exercise" desc="Fitness Center & Swimming Pool" icon="🏋️‍♂️" bgColor="bg-[#0070f3]" onClick={() => handleBookCategory('exercise')} />
               <CategoryCard title="Sports" desc="Football, Volleyball, Badminton" icon="🏆" bgColor="bg-[#22c55e]" onClick={() => handleBookCategory('sports')} />
-              <CategoryCard title="Co-Working Space" desc="Canteen Table Booking" icon="👥" bgColor="bg-[#f97316]" onClick={() => handleBookCategory('membership')} />
+              <CategoryCard title="Co-Working Space" desc="Tables and meeting rooms at HM and KLLC" icon="👥" bgColor="bg-[#f97316]" onClick={() => handleBookCategory('membership')} />
             </div>
 
             <div className="glass-panel rounded-[2.5rem] p-12">
@@ -252,7 +252,11 @@ export default function Home() {
 // Subcomponents (CategoryCard, Step) remain the same at the bottom of your file.
 
 // Subcomponents stay the same...
-function CategoryCard({ title, desc, icon, bgColor, onClick }: any) {
+function CategoryCard({
+  title, desc, icon, bgColor, onClick,
+}: {
+  title: string; desc: string; icon: string; bgColor: string; onClick: () => void;
+}) {
   return (
     <div onClick={onClick} className="glass-panel p-8 rounded-[2rem] hover:shadow-xl hover:translate-y-[-4px] transition-all cursor-pointer border border-gray-50 group">
       <div className={`${bgColor} w-12 h-12 rounded-2xl flex items-center justify-center text-white text-xl mb-6 shadow-lg group-hover:scale-110 transition-transform`}>
@@ -264,7 +268,11 @@ function CategoryCard({ title, desc, icon, bgColor, onClick }: any) {
   );
 }
 
-function Step({ num, color, title, desc }: any) {
+function Step({
+  num, color, title, desc,
+}: {
+  num: string; color: string; title: string; desc: string;
+}) {
   return (
     <div className="flex flex-col items-center text-center">
       <div className={`${color} w-10 h-10 rounded-full flex items-center justify-center font-bold mb-4 shadow-sm`}>

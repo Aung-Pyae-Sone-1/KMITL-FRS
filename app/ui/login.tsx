@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
+import { MIN_PASSWORD_LENGTH } from "@/lib/password-rules";
 import { 
   GraduationCap, Mail, Lock, User, Chrome, 
   ShieldCheck, CheckCircle2, XCircle, Eye, EyeOff, ArrowLeft 
@@ -142,7 +143,7 @@ export function Login({ onLogin }: LoginProps) {
 
   const getStrength = (pw: string) => {
     if (!pw) return { label: "", color: "bg-gray-200", width: "0%" };
-    if (pw.length < 6) return { label: "Weak", color: "bg-red-500", width: "30%" };
+    if (pw.length < MIN_PASSWORD_LENGTH) return { label: "Weak", color: "bg-red-500", width: "30%" };
     if (pw.length < 10) return { label: "Medium", color: "bg-yellow-500", width: "60%" };
     return { label: "Strong", color: "bg-green-500", width: "100%" };
   };
@@ -152,6 +153,10 @@ export function Login({ onLogin }: LoginProps) {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isSignUp && formData.password.length < MIN_PASSWORD_LENGTH) {
+      alert(`Password must be at least ${MIN_PASSWORD_LENGTH} characters.`);
+      return;
+    }
     if (isSignUp && formData.password !== formData.confirmPassword) {
       alert("Passwords do not match!");
       return;
@@ -312,6 +317,7 @@ export function Login({ onLogin }: LoginProps) {
                     <div className={`h-full transition-all duration-500 ${strength.color}`} style={{ width: strength.width }}></div>
                   </div>
                   <p className="text-[10px] mt-1 text-gray-400 uppercase font-bold">Strength: {strength.label}</p>
+                  <p className="text-[10px] mt-1 text-gray-400">At least {MIN_PASSWORD_LENGTH} characters.</p>
                 </div>
               )}
             </div>

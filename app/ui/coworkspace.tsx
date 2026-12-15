@@ -4,12 +4,10 @@ import { useMemo, useState } from "react";
 import {
   Calendar,
   CheckCircle2,
-  ChevronLeft,
   Clock,
   DoorOpen,
   Gamepad2,
   LayoutGrid,
-  MapPin,
   Mic2,
   Users,
 } from "lucide-react";
@@ -115,7 +113,7 @@ function isPrivateRoom(space: CoworkingSpace | null) {
 }
 
 export function MembershipCategory({ user, onAddReservation }: MembershipCategoryProps) {
-  const [selectedHub, setSelectedHub] = useState<HubId | null>(null);
+  const [selectedHub, setSelectedHub] = useState<HubId>("hm");
   const [selectedSpaceId, setSelectedSpaceId] = useState<string | null>(null);
   const [selectedUnit, setSelectedUnit] = useState<number | null>(null);
   const [formData, setFormData] = useState({
@@ -190,65 +188,29 @@ export function MembershipCategory({ user, onAddReservation }: MembershipCategor
     }
   };
 
-  if (!selectedHub) {
-    return (
-      <div className="max-w-6xl mx-auto px-4">
-        <div className="mb-8">
-          <h2 className="text-2xl font-black text-gray-900 tracking-tight">Co-Working Space Reservation</h2>
-        </div>
-
-        <div className="grid md:grid-cols-2 gap-6">
-          {(Object.keys(hubs) as HubId[]).map((hubId) => {
-            const hub = hubs[hubId];
-            const hubSpaces = coworkingSpaces.filter((space) => space.hub === hubId);
-            const totalUnits = hubSpaces.reduce((sum, space) => sum + space.totalUnits, 0);
-
-            return (
-              <button
-                key={hubId}
-                onClick={() => setSelectedHub(hubId)}
-                className="bg-white p-8 rounded-[2.5rem] shadow-sm border border-gray-100 hover:shadow-xl transition-all text-left group"
-              >
-                <div className="bg-orange-50 w-14 h-14 rounded-2xl flex items-center justify-center mb-6 text-orange-500 group-hover:scale-110 transition-transform">
-                  <Users size={30} />
-                </div>
-                <h3 className="text-2xl font-black text-gray-900 mb-2">{hub.name}</h3>
-                <p className="text-sm text-gray-400 font-bold mb-5 flex items-center gap-2">
-                  <MapPin size={16} className="text-orange-500" /> {hub.location}
-                </p>
-                <div className="flex flex-wrap gap-2 mb-4">
-                  {hubSpaces.map((space) => (
-                    <span
-                      key={space.id}
-                      className="text-[10px] font-black text-blue-600 bg-blue-50 px-3 py-1 rounded-full uppercase"
-                    >
-                      {space.name} ({space.totalUnits})
-                    </span>
-                  ))}
-                </div>
-                <span className="text-xs font-black text-gray-500 uppercase tracking-wide">
-                  {totalUnits} total bookable units
-                </span>
-              </button>
-            );
-          })}
-        </div>
-      </div>
-    );
-  }
-
   return (
     <div className="max-w-6xl mx-auto px-4 pb-20">
-      <button
-        onClick={() => {
-          setSelectedHub(null);
-          setSelectedSpaceId(null);
-          setSelectedUnit(null);
-        }}
-        className="mb-4 inline-flex items-center gap-2 rounded-xl border border-blue-100 bg-blue-50 px-3.5 py-2 text-sm font-black text-[#0070f3] shadow-sm transition-all hover:bg-blue-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-200"
-      >
-        <ChevronLeft size={18} /> Back to Locations
-      </button>
+      <div className="mb-6 flex gap-3" role="tablist" aria-label="Co-working location">
+        {(Object.keys(hubs) as HubId[]).map((hubId) => (
+          <button
+            key={hubId}
+            role="tab"
+            aria-selected={selectedHub === hubId}
+            onClick={() => {
+              setSelectedHub(hubId);
+              setSelectedSpaceId(null);
+              setSelectedUnit(null);
+            }}
+            className={`px-8 py-3 rounded-2xl text-sm font-black transition-all active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-200 ${
+              selectedHub === hubId
+                ? "bg-[#0070f3] text-white shadow-lg"
+                : "bg-blue-50 border border-blue-100 text-[#0070f3] hover:bg-blue-100"
+            }`}
+          >
+            {hubs[hubId].name}
+          </button>
+        ))}
+      </div>
 
       <div className="bg-white p-8 rounded-[2.5rem] border border-gray-100 shadow-sm mb-10">
         <div className="flex flex-col lg:flex-row justify-between items-start lg:items-center gap-8">
