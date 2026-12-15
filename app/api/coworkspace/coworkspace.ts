@@ -2,11 +2,6 @@ import { NextResponse } from "next/server";
 import connectDB from "@/lib/mongodb";
 import Reservation from "@/models/Reservation";
 import User from "@/models/User";
-import {
-  applyMonthlyResetIfNeeded,
-  formatBanEndDate,
-  getBanValidation,
-} from "@/lib/reservation-penalty";
 import { getRoleFromEmail } from "@/lib/user-role";
 
 type HubId = "HM" | "KLLC";
@@ -65,17 +60,6 @@ export async function createCoworkingReservation(req: Request) {
     const user = await User.findOne({ email: hostEmail });
     if (!user) {
       return NextResponse.json({ message: "User not found." }, { status: 404 });
-    }
-
-    applyMonthlyResetIfNeeded(user);
-    const { isBanned, banUntil } = getBanValidation(user);
-    await user.save();
-
-    if (isBanned && banUntil) {
-      return NextResponse.json(
-        { message: `You cannot make a reservation until ${formatBanEndDate(banUntil)}.` },
-        { status: 403 },
-      );
     }
 
     const config = spaceConfigs.find((space) => space.id === spaceId && space.hub === hub);

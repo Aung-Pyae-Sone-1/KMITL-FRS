@@ -3,12 +3,6 @@ import connectDB from "@/lib/mongodb";
 import Reservation from "@/models/Reservation";
 import Invitation from "@/models/Invitation";
 import User from "@/models/User";
-import {
-  applyCancellationPenalty,
-  applyMonthlyResetIfNeeded,
-  formatBanEndDate,
-  getBanValidation,
-} from "@/lib/reservation-penalty";
 
 export async function GET(req: Request) {
   try {
@@ -36,7 +30,7 @@ export async function GET(req: Request) {
     //CASE 2: Fetch user's reservations
     if (!email) {
       return NextResponse.json(
-        { owned: [], received: [], isBanned: false, ban_until: null },
+        { owned: [], received: [] },
         { status: 400 },
       );
     }
@@ -46,14 +40,8 @@ export async function GET(req: Request) {
       return NextResponse.json({
         owned: [],
         received: [],
-        isBanned: false,
-        ban_until: null,
       });
     }
-
-    applyMonthlyResetIfNeeded(user);
-    const { isBanned, banUntil } = getBanValidation(user);
-    await user.save();
 
     const ownedReservations = await Reservation.find({
       $and: [
@@ -107,17 +95,12 @@ export async function GET(req: Request) {
     return NextResponse.json({
       owned: ownedWithInvites,
       received: invitations,
-      isBanned,
-      ban_until: banUntil,
-      cancellation_count: user.cancellation_count || 0,
     });
   } catch (error: any) {
     return NextResponse.json(
       {
         owned: [],
         received: [],
-        isBanned: false,
-        ban_until: null,
         error: error.message,
       },
       { status: 500 },
@@ -143,17 +126,6 @@ export async function POST(req: Request) {
       return NextResponse.json(
         { message: "User not found." },
         { status: 404 },
-      );
-    }
-
-    applyMonthlyResetIfNeeded(user);
-    const { isBanned, banUntil } = getBanValidation(user);
-    await user.save();
-
-    if (isBanned && banUntil) {
-      return NextResponse.json(
-        { message: `You cannot make a reservation until ${formatBanEndDate(banUntil)}.` },
-        { status: 403 },
       );
     }
 
@@ -188,7 +160,6 @@ export async function DELETE(req: Request) {
     await connectDB();
     const { searchParams } = new URL(req.url);
     const id = searchParams.get("id");
-    const email = searchParams.get("email");
 
     if (!id)
       return NextResponse.json({ message: "ID required" }, { status: 400 });
@@ -208,32 +179,7 @@ export async function DELETE(req: Request) {
     });
     await Invitation.deleteMany({ reservation: id });
 
-    const user = await User.findOne(
-      email
-        ? { email }
-        : reservation.hostEmail
-          ? { email: reservation.hostEmail }
-          : { name: reservation.hostName },
-    );
-
-    if (!user) {
-      return NextResponse.json(
-        { message: "Canceled, but penalty could not be applied because user was not found." },
-        { status: 200 },
-      );
-    }
-
-    const { cancellationCount, banUntil } = applyCancellationPenalty(user);
-    await user.save();
-
-    return NextResponse.json(
-      {
-        message: "Canceled",
-        cancellation_count: cancellationCount,
-        ban_until: banUntil,
-      },
-      { status: 200 },
-    );
+    return NextResponse.json({ message: "Canceled" }, { status: 200 });
   } catch (error: any) {
     return NextResponse.json({ message: error.message }, { status: 500 });
   }

@@ -28,9 +28,6 @@ export default function Home() {
   const [reservations, setReservations] = useState<any[]>([]);
   const [showSummary, setShowSummary] = useState(false);
   const [showProfile, setShowProfile] = useState(false);
-  const [banUntil, setBanUntil] = useState<string | null>(null);
-  const [banCountdown, setBanCountdown] = useState("");
-  const [isInPenalty, setIsInPenalty] = useState(false);
 
   // --- Logic & Effects (Kept exactly as you had them) ---
   useEffect(() => {
@@ -55,7 +52,6 @@ export default function Home() {
         ...(data.received || []).map((r: any) => ({ ...r, role: 'invitee' }))
       ];
       setReservations(combined);
-      setBanUntil(data.ban_until || null);
     } catch (err) { console.error("Sync failed:", err); }
   };
 
@@ -71,72 +67,26 @@ export default function Home() {
     if (session) signOut();
     setIsLoggedIn(false);
     setCurrentUser(null);
-    setBanUntil(null);
-    setBanCountdown("");
   };
 
   const handleCancelReservation = async (id: string) => {
     if (!confirm("Cancel this booking?")) return;
     try {
-      const res = await fetch(`/api/reservation?id=${id}&email=${encodeURIComponent(currentUser?.email || "")}`, { method: 'DELETE' });
+      const res = await fetch(`/api/reservation?id=${id}`, { method: 'DELETE' });
       const data = await res.json();
       if (!res.ok) {
         alert(data.message || "Failed to cancel reservation");
         return;
       }
-      if (data?.ban_until) {
-        alert(`Reservation cancelled. You cannot make a reservation until ${new Date(data.ban_until).toLocaleString()}.`);
-        setBanUntil(data.ban_until);
-      }
       fetchUserReservations();
     } catch (e) { console.error(e); }
   };
 
-  useEffect(() => {
-    if (!banUntil) {
-      setBanCountdown("");
-      setIsInPenalty(false);
-      return;
-    }
-
-    const tick = () => {
-      const now = Date.now();
-      const end = new Date(banUntil).getTime();
-      const diff = end - now;
-      if (diff <= 0) {
-        setBanCountdown("");
-        setBanUntil(null);
-        setIsInPenalty(false);
-        return;
-      }
-      const days = Math.floor(diff / (1000 * 60 * 60 * 24));
-      const hours = Math.floor((diff / (1000 * 60 * 60)) % 24);
-      const mins = Math.floor((diff / (1000 * 60)) % 60);
-      const secs = Math.floor((diff / 1000) % 60);
-      setIsInPenalty(true);
-      setBanCountdown(`${days}d ${hours}h ${mins}m ${secs}s`);
-    };
-
-    tick();
-    const timer = setInterval(tick, 1000);
-    return () => clearInterval(timer);
-  }, [banUntil]);
-
   const handleBookCategory = (category: 'exercise' | 'sports' | 'membership') => {
-    if (isInPenalty) {
-      const dateText = new Date(banUntil!).toLocaleString();
-      alert(`User is in penalty. You cannot make a reservation until ${dateText}.`);
-      return;
-    }
     setActiveCategory(category);
   };
 
   const handleBookNowFromSummary = () => {
-    if (isInPenalty) {
-      const dateText = new Date(banUntil!).toLocaleString();
-      alert(`User is in penalty. You cannot make a reservation until ${dateText}.`);
-      return;
-    }
     setShowSummary(false);
   };
 
@@ -174,12 +124,6 @@ export default function Home() {
 
           {/* RIGHT SECTION: Navigation Actions */}
           <div className="flex items-center gap-2 sm:gap-3">
-            {isInPenalty && banCountdown && (
-              <div className="px-3 py-1.5 rounded-lg border border-red-200 bg-red-50 text-red-600 text-[11px] font-black">
-                Penalty: {banCountdown}
-              </div>
-            )}
-            
             {/* My Reservations Button */}
             <button 
               onClick={() => { setShowSummary(true); setShowProfile(false); setActiveCategory(null); }}
