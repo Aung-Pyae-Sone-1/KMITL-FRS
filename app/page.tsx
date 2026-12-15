@@ -1,13 +1,15 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { Login } from "./ui/login";
 import { SportsCategory } from "./ui/sport";
 import { MembershipCategory } from "./ui/coworkspace";
 import { ExerciseCategory } from "./ui/exercise"; 
 import { ReservationSummary } from "./ui/reservation_summary"; 
-import { LogOut, FileText, ChevronLeft } from "lucide-react"; 
+import { LogOut, ChevronLeft } from "lucide-react"; 
 import { ProfilePage } from "./ui/profile_page";
+import { useNotify } from "./ui/notifications";
+import { InvitationsPage } from "./ui/invitations-page";
 
 type UserRole = "student" | "user";
 
@@ -20,11 +22,16 @@ type CurrentUser = {
 };
 
 export default function Home() {
+  const notify = useNotify();
+  const justLoggedIn = useRef(false);
   const [isLoggedIn, setIsLoggedIn] = useState(false);
   const [checkingSession, setCheckingSession] = useState(true);
   const [currentUser, setCurrentUser] = useState<CurrentUser | null>(null);
   const [activeCategory, setActiveCategory] = useState<string | null>(null);
   const [reservations, setReservations] = useState<any[]>([]);
+  const [cancelledReservations, setCancelledReservations] = useState<any[]>([]);
+  const [invites, setInvites] = useState<any[]>([]); // every invitation sent to me, any status (shown on the Invitations page)
+  const [showInvites, setShowInvites] = useState(false);
   const [showSummary, setShowSummary] = useState(false);
   const [showProfile, setShowProfile] = useState(false);
 
@@ -50,6 +57,14 @@ export default function Home() {
     };
   }, []);
 
+  // Greet the user right after a real login (not when the session is restored on refresh).
+  useEffect(() => {
+    if (currentUser && justLoggedIn.current) {
+      justLoggedIn.current = false;
+      notify(`Welcome back, ${currentUser.name.split(" ")[0]}! You are logged in.`, "success");
+    }
+  }, [currentUser?.email]); // eslint-disable-line react-hooks/exhaustive-deps
+
   const fetchUserReservations = async () => {
     if (!currentUser) return;
     try {
@@ -61,11 +76,10 @@ export default function Home() {
         return;
       }
       const data = await res.json();
-      const combined = [
-        ...(data.owned || []).map((r: any) => ({ ...r, role: 'host' })),
-        ...(data.received || []).map((r: any) => ({ ...r, role: 'invitee' }))
-      ];
-      setReservations(combined);
+      // My Reservations = bookings I host; invitations to others' bookings live on the Invitations page.
+      setReservations((data.owned || []).map((r: any) => ({ ...r, role: 'host' })));
+      setInvites(data.received || []);
+      setCancelledReservations((data.cancelled || []).map((r: any) => ({ ...r, role: 'host' })));
     } catch (err) { console.error("Sync failed:", err); }
   };
 
@@ -80,22 +94,25 @@ export default function Home() {
   const handleLogout = async () => {
     await fetch("/api/auth/logout", { method: "POST" }).catch(() => {});
     setReservations([]);
+    setCancelledReservations([]);
+    setInvites([]);
     setActiveCategory(null);
     setShowSummary(false);
+    setShowInvites(false);
     setShowProfile(false);
     setIsLoggedIn(false);
     setCurrentUser(null);
   };
 
   const handleCancelReservation = async (id: string) => {
-    if (!confirm("Cancel this booking?")) return;
     try {
       const res = await fetch(`/api/reservation?id=${id}`, { method: 'DELETE' });
       const data = await res.json();
       if (!res.ok) {
-        alert(data.message || "Failed to cancel reservation");
+        notify(data.message || "Failed to cancel reservation", "error");
         return;
       }
+      notify("Booking cancelled.", "success");
       fetchUserReservations();
     } catch (e) { console.error(e); }
   };
@@ -108,60 +125,64 @@ export default function Home() {
     setShowSummary(false);
   };
 
+  // Invites still waiting for an answer (the server marks overdue ones "expired" on the next sync).
+  const pendingInviteCount = invites.filter((i) => i.status === "pending" && new Date(i.expiresAt).getTime() > Date.now()).length;
+
   // --- 1. LOGIN GUARD (This is the only early return allowed) ---
   if (checkingSession) return <div className="aurora-bg min-h-screen" />;
-  if (!isLoggedIn) return <Login onLogin={(data) => { setCurrentUser(data); setIsLoggedIn(true); }} />;
+  if (!isLoggedIn) return <Login onLogin={(data) => { justLoggedIn.current = true; setCurrentUser(data); setIsLoggedIn(true); }} />;
 
   // --- 2. THE UNIFIED RENDER ---
   return (
     <div className="aurora-bg min-h-screen">
       {/* GLOBAL NAVBAR */}
       <nav className="glass-panel sticky top-0 z-50 border-b border-gray-100">
-        <div className="max-w-6xl mx-auto px-6 py-4 flex justify-between items-center">
+        <div className="max-w-6xl mx-auto px-3 sm:px-6 py-4 flex justify-between items-center gap-2">
           
           {/* LEFT SECTION: Back Button & Logo */}
-          <div className="flex items-center relative min-w-[150px]">
-            {(activeCategory || showSummary || showProfile) && (
+          <div className={`flex items-center relative sm:min-w-[150px] shrink-0 ${(activeCategory || showSummary || showProfile || showInvites) ? "min-w-[44px]" : ""}`}>
+            {(activeCategory || showSummary || showProfile || showInvites) && (
               <button
                 onClick={() => {
                   setActiveCategory(null);
                   setShowSummary(false);
                   setShowProfile(false);
+                  setShowInvites(false);
                 }}
-                className="absolute left-0 inline-flex items-center gap-2 rounded-xl border border-blue-100 bg-blue-50 px-3 py-1.5 text-sm font-black text-[#0070f3] shadow-sm transition-all hover:bg-blue-100 hover:scale-105 active:scale-95 z-10"
+                aria-label="Back" className="absolute left-0 inline-flex items-center gap-2 rounded-xl border border-blue-100 bg-blue-50 px-2.5 sm:px-3 py-1.5 text-sm font-black text-[#0070f3] shadow-sm transition-all hover:bg-blue-100 hover:scale-105 active:scale-95 z-10"
               >
-                <ChevronLeft size={16} /> <span>Back</span>
+                <ChevronLeft size={16} /> <span className="hidden sm:inline">Back</span>
               </button>
             )}
             
-            <h1 className={`text-xl font-black text-gray-900 tracking-tight transition-all duration-300 ${
-              (activeCategory || showSummary || showProfile) ? 'opacity-0 md:opacity-100 md:ml-24' : 'ml-0'
+            <h1 className={`text-base sm:text-xl font-black text-gray-900 tracking-tight transition-all duration-300 ${
+              (activeCategory || showSummary || showProfile || showInvites) ? 'opacity-0 md:opacity-100 md:ml-24' : 'ml-0'
             }`}>
-              KMITL <span className="text-[#0070f3]">Reserve</span>
+              KMITL<span className="text-[#0070f3] hidden min-[420px]:inline"> Reserve</span>
             </h1>
           </div>
 
           {/* RIGHT SECTION: Navigation Actions */}
-          <div className="flex items-center gap-2 sm:gap-3">
-            {/* My Reservations Button */}
-            <button 
-              onClick={() => { setShowSummary(true); setShowProfile(false); setActiveCategory(null); }}
-              className={`px-4 py-2 rounded-xl flex items-center gap-2 text-xs font-bold transition-all border ${
-                showSummary 
-                  ? 'bg-[#0070f3] text-white border-[#0070f3] shadow-lg shadow-blue-200 scale-105' 
-                  : 'bg-blue-50 text-[#0070f3] border-blue-100 hover:bg-blue-100 hover:border-blue-200 hover:shadow-sm'
-              } active:scale-95`}
+          <div className="flex items-center gap-1 sm:gap-3 min-w-0">
+            {/* Invites: plain orange text link to the Invitations page; the number counts invites still waiting */}
+            <button
+              onClick={() => { setShowInvites(true); setShowSummary(false); setShowProfile(false); setActiveCategory(null); }}
+              className={`whitespace-nowrap px-1 py-1 text-[13px] sm:text-sm font-bold text-orange-500 underline-offset-4 transition-colors hover:text-orange-400 hover:underline ${showInvites ? "underline" : ""}`}
             >
-              <FileText size={16} className={showSummary ? "text-white" : "text-[#0070f3]"} /> 
-              <span className="hidden sm:inline">My Reservations</span> 
-              <span className={`ml-1 px-1.5 py-0.5 rounded-md ${showSummary ? 'bg-white/20' : 'bg-blue-200/50'}`}>
-                {reservations.length}
-              </span>
+              Invites{pendingInviteCount > 0 ? ` (${pendingInviteCount})` : ""}
+            </button>
+
+            {/* Reservations: plain orange text link */}
+            <button
+              onClick={() => { setShowSummary(true); setShowProfile(false); setShowInvites(false); setActiveCategory(null); }}
+              className={`whitespace-nowrap px-1 py-1 text-[13px] sm:text-sm font-bold text-orange-500 underline-offset-4 transition-colors hover:text-orange-400 hover:underline ${showSummary ? "underline" : ""}`}
+            >
+              Reservations ({reservations.length})
             </button>
             
             {/* Profile Button */}
             <button 
-              onClick={() => { setShowProfile(true); setShowSummary(false); setActiveCategory(null); }}
+              onClick={() => { setShowProfile(true); setShowSummary(false); setShowInvites(false); setActiveCategory(null); }}
               className={`group flex items-center gap-2 p-1 pr-3 rounded-full border transition-all active:scale-95 ${
                 showProfile 
                   ? 'border-blue-500 bg-blue-50 ring-2 ring-blue-100' 
@@ -181,7 +202,7 @@ export default function Home() {
             </button>
 
             <span
-              className={`px-3 py-1.5 rounded-lg text-[11px] font-black border ${
+              className={`hidden sm:inline-block px-3 py-1.5 rounded-lg text-[11px] font-black border ${
                 currentUser?.role === "student"
                   ? "bg-green-50 text-green-700 border-green-200"
                   : "bg-gray-100 text-gray-600 border-gray-200"
@@ -193,7 +214,7 @@ export default function Home() {
             {/* Logout Button */}
             <button 
               onClick={handleLogout} 
-              className="p-2 text-red-500 hover:bg-red-50 rounded-xl"
+              className="p-1.5 sm:p-2 text-red-500 hover:bg-red-50 rounded-xl"
               title="Logout"
             >
               <LogOut size={20} />
@@ -208,8 +229,10 @@ export default function Home() {
           <div className="py-8">
             <ProfilePage user={currentUser!} reservationCount={reservations.length} onBack={() => setShowProfile(false)} onUpdateUser={setCurrentUser} />
           </div>
+        ) : showInvites ? (
+          <InvitationsPage invites={invites} onChanged={fetchUserReservations} />
         ) : showSummary ? (
-          <ReservationSummary user={currentUser!} reservations={reservations} onBack={handleBookNowFromSummary} onCancelReservation={handleCancelReservation} refreshData={fetchUserReservations} />
+          <ReservationSummary user={currentUser!} reservations={reservations} cancelledReservations={cancelledReservations} onBack={handleBookNowFromSummary} onCancelReservation={handleCancelReservation} refreshData={fetchUserReservations} />
         ) : activeCategory ? (
           <div className="max-w-6xl mx-auto p-6">
             {activeCategory === 'sports' && <SportsCategory user={currentUser!} onAddReservation={fetchUserReservations} onBack={() => setActiveCategory(null)} />}

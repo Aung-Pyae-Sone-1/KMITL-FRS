@@ -2,6 +2,8 @@
 
 import React, { useState, FormEvent } from "react";
 import { Users, Calendar, Clock, Mail, X } from "lucide-react";
+import { useNotify } from "./notifications";
+import { DatePicker } from "./date-picker";
 
 type SportType = "football" | "volleyball" | "badminton" | "tabletennis";
 
@@ -12,7 +14,8 @@ const sportsConfig: Record<SportType, { name: string; minParticipants: number; i
   tabletennis: { name: "Table Tennis", minParticipants: 2, icon: "🏓", color: "blue" },
 };
 
-export function SportsCategory({ user, onAddReservation, onBack }: any) {
+export function SportsCategory({ user, onAddReservation }: any) {
+  const notify = useNotify();
   const [selectedSport, setSelectedSport] = useState<SportType | null>(null);
   const [formData, setFormData] = useState({ date: "", time: "" });
   const [invitations, setInvitations] = useState<{ email: string; status: string }[]>([]);
@@ -33,11 +36,16 @@ export function SportsCategory({ user, onAddReservation, onBack }: any) {
     e.preventDefault();
     if (!selectedSport) return;
 
+    if (!formData.date) {
+      notify("Please choose a date.", "error");
+      return;
+    }
+
     const config = sportsConfig[selectedSport];
     const totalParticipants = invitations.length + 1;
 
     if (totalParticipants < config.minParticipants) {
-      alert(`Minimum ${config.minParticipants} participants required.`);
+      notify(`Minimum ${config.minParticipants} participants required.`, "error");
       return;
     }
 
@@ -85,14 +93,14 @@ export function SportsCategory({ user, onAddReservation, onBack }: any) {
       setSelectedSport(null);
       setInvitations([]);
       setFormData({ date: "", time: "" });
-      alert(
-        failedInvites.length
-          ? `Reservation confirmed, but these invites failed: ${failedInvites.join(", ")}`
-          : "Reservation confirmed and invites sent!"
-      );
+      if (failedInvites.length) {
+        notify(`${config.name} reservation confirmed, but these invites failed: ${failedInvites.join(", ")}`, "error");
+      } else {
+        notify(`${config.name} reservation confirmed and invites sent.`, "success");
+      }
     } catch (err) {
       console.error(err);
-      alert(err instanceof Error ? err.message : "Error saving reservation to database.");
+      notify(err instanceof Error ? err.message : "Error saving reservation to database.", "error");
     }
   };
 
@@ -156,7 +164,7 @@ export function SportsCategory({ user, onAddReservation, onBack }: any) {
               <label className="block mb-2 font-black text-gray-700 uppercase text-[10px] tracking-widest flex items-center gap-2">
                 <Calendar className="w-4 h-4 text-[#0070f3]" /> Date
               </label>
-              <input type="date" required value={formData.date} onChange={(e) => setFormData({ ...formData, date: e.target.value })} className="w-full px-5 py-4 bg-gray-50 border border-gray-100 rounded-2xl font-bold focus:ring-2 focus:ring-blue-100 transition-all outline-none text-gray-800" min={new Date().toISOString().split("T")[0]} />
+              <DatePicker value={formData.date} onChange={(date) => setFormData({ ...formData, date })} className="w-full px-5 py-4 bg-gray-50 border border-gray-100 rounded-2xl font-bold focus:ring-2 focus:ring-blue-100 transition-all outline-none text-gray-800" />
             </div>
 
             <div>

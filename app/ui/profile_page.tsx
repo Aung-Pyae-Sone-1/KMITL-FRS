@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useRef } from "react";
+import { useNotify } from "./notifications";
 import { 
   ArrowLeft, 
   Camera, 
@@ -64,6 +65,7 @@ import {
  * 2. Main ProfilePage Component
  */
 export function ProfilePage({ user, reservationCount, onBack, onUpdateUser }: any) {
+  const notify = useNotify();
   const [isEditing, setIsEditing] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
 
@@ -88,8 +90,8 @@ export function ProfilePage({ user, reservationCount, onBack, onUpdateUser }: an
     const file = e.target.files?.[0];
     if (!file) return;
     const allowedTypes = ["image/jpeg", "image/png", "image/webp", "image/gif"];
-    if (!allowedTypes.includes(file.type)) { alert("Only JPG, PNG, WEBP, or GIF images are allowed."); return; }
-    if (file.size > 5 * 1024 * 1024) { alert("Image must be under 5MB."); return; }
+    if (!allowedTypes.includes(file.type)) { notify("Only JPG, PNG, WEBP, or GIF images are allowed.", "error"); return; }
+    if (file.size > 5 * 1024 * 1024) { notify("Image must be under 5MB.", "error"); return; }
     setAvatarFile(file);
     const reader = new FileReader();
     reader.onload = (ev) => setAvatarPreview(ev.target?.result as string);
@@ -109,13 +111,14 @@ export function ProfilePage({ user, reservationCount, onBack, onUpdateUser }: an
         onUpdateUser(data.user);
         setAvatarPreview(null);
         setAvatarFile(null);
+        notify("Profile picture updated.", "success");
       } else {
         const errorData = await res.json();
-        alert(errorData.error || "Avatar upload failed.");
+        notify(errorData.error || "Avatar upload failed.", "error");
       }
     } catch (err) {
       console.error("Avatar upload error:", err);
-      alert("Something went wrong uploading your picture.");
+      notify("Something went wrong uploading your picture.", "error");
     } finally {
       setIsUploadingAvatar(false);
       if (fileInputRef.current) fileInputRef.current.value = "";
@@ -144,13 +147,14 @@ export function ProfilePage({ user, reservationCount, onBack, onUpdateUser }: an
         const data = await res.json();
         onUpdateUser(data.user); // Notify parent component/Context of the new data
         setIsEditing(false);
+        notify("Profile updated.", "success");
       } else {
         const errorData = await res.json();
-        alert(errorData.error || "Update failed");
+        notify(errorData.error || "Update failed", "error");
       }
     } catch (err) {
       console.error("Save error:", err);
-      alert("Something went wrong. Please try again.");
+      notify("Something went wrong. Please try again.", "error");
     } finally {
       setIsSaving(false);
     }

@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { useNotify } from "./notifications";
 import Link from "next/link";
 import { MIN_PASSWORD_LENGTH } from "@/lib/password-rules";
 import { 
@@ -46,6 +47,7 @@ interface LoginProps {
 }
 
 export function Login({ onLogin }: LoginProps) {
+  const notify = useNotify();
   const [isSignUp, setIsSignUp] = useState(false);
   const [isForgotPassword, setIsForgotPassword] = useState(false); // Added for toggle
   const [showPassword, setShowPassword] = useState(false); // Controls both boxes
@@ -84,12 +86,12 @@ export function Login({ onLogin }: LoginProps) {
     if (isGoogleBusyRef.current) return;
 
     if (!googleClientId) {
-      alert("Google Client ID is not configured.");
+      notify("Google Client ID is not configured.", "error");
       return;
     }
 
     if (!window.google?.accounts?.id) {
-      alert("Google Sign-In is still loading. Please try again.");
+      notify("Google Sign-In is still loading. Please try again.", "info");
       return;
     }
 
@@ -103,7 +105,7 @@ export function Login({ onLogin }: LoginProps) {
       callback: async (response: GoogleCredentialResponse) => {
         try {
           if (!response.credential) {
-            alert("Google login failed. No credential received.");
+            notify("Google login failed. No credential received.", "error");
             return;
           }
 
@@ -115,7 +117,7 @@ export function Login({ onLogin }: LoginProps) {
 
           const data = await apiRes.json();
           if (!apiRes.ok) {
-            alert(data.message || "Google login failed");
+            notify(data.message || "Google login failed", "error");
             setGoogleBusy(false);
             return;
           }
@@ -123,7 +125,7 @@ export function Login({ onLogin }: LoginProps) {
           onLogin(data.user);
         } catch (error) {
           console.error(error);
-          alert("Google login failed");
+          notify("Google login failed", "error");
         } finally {
           setGoogleBusy(false);
         }
@@ -154,11 +156,11 @@ export function Login({ onLogin }: LoginProps) {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (isSignUp && formData.password.length < MIN_PASSWORD_LENGTH) {
-      alert(`Password must be at least ${MIN_PASSWORD_LENGTH} characters.`);
+      notify(`Password must be at least ${MIN_PASSWORD_LENGTH} characters.`, "error");
       return;
     }
     if (isSignUp && formData.password !== formData.confirmPassword) {
-      alert("Passwords do not match!");
+      notify("Passwords do not match!", "error");
       return;
     }
 
@@ -171,14 +173,13 @@ export function Login({ onLogin }: LoginProps) {
       });
       const data = await response.json();
       if (!response.ok) {
-        alert(data.message || "Something went wrong");
+        notify(data.message || "Something went wrong", "error");
         return;
       }
-      alert(data.message);
       onLogin(data.user);
     } catch (error) {
       console.error(error);
-      alert("Connection failed!");
+      notify("Connection failed!", "error");
     }
   };
 
@@ -192,10 +193,10 @@ export function Login({ onLogin }: LoginProps) {
         body: JSON.stringify({ email: formData.email }),
       });
       const data = await response.json();
-      alert(data.message);
+      notify(data.message, response.ok ? "success" : "error");
       if (response.ok) setIsForgotPassword(false);
     } catch {
-      alert("Error sending request");
+      notify("Error sending request", "error");
     }
   };
 
@@ -242,9 +243,9 @@ export function Login({ onLogin }: LoginProps) {
     <div className="aurora-bg relative min-h-screen w-full flex items-center justify-center p-4">
       <Link
         href="/guide"
-        className="absolute top-4 left-1/2 -translate-x-1/2 rounded-full border border-orange-500/60 px-4 py-1.5 text-xs font-bold text-orange-500 hover:bg-orange-500/10"
+        className="absolute top-5 right-6 font-mono text-base font-semibold tracking-wide text-green-500 hover:text-green-400 hover:underline underline-offset-4"
       >
-        New here? Read the guide: demo accounts and sign-up limit →
+        Demo guide
       </Link>
       <div className="w-full max-w-md">
         <div className="text-center mb-8">

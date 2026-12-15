@@ -93,9 +93,9 @@ The per-IP numbers in this table are for `TRUST_PROXY=true`. Without it (the def
 | Method | Input | Behaviour |
 |---|---|---|
 | GET | `?date=&sport=` | `{slots:[timeSlot,...]}` of active bookings for that sport and date |
-| GET | (no query) | `{owned, received}` for the logged-in user. `owned`: active reservations with `hostEmail` = your email, each with `invitationDetails[{email,status}]`. `received`: your **pending** invitations with the reservation, `senderName`, `invitationId`, `expiresAt` |
+| GET | (no query) | `{owned, received, cancelled}` for the logged-in user. `cancelled`: the last 20 bookings you hosted that are cancelled, newest first (with `cancelReason` and, for auto-cancelled ones, `invitationDetails`). `owned`: active reservations with `hostEmail` = your email, each with `invitationDetails[{email,status}]`. `received`: your invitations of **every status** (`pending`, `accepted`, `declined`, `expired`; newest first, last 50; `status` is the invitation's, `reservationStatus` the booking's; `expired` or `pending` ones of a cancelled booking are left out) with the reservation, `senderName`, `invitationId`, `expiresAt`. Before answering, the route runs `expireOverdueInvitations()` (`lib/invitations.ts`) |
 | POST | `sport, date, timeSlot, invitees` | Host is the logged-in user. `sport` must be one of Football, Volleyball, Badminton, Table Tennis (400). **Minimum players enforced on the server:** `invitees` is a list of emails; the host plus the different, registered people in it must reach the sport's minimum (Football 6, Volleyball 6, Badminton 4, Table Tennis 2), otherwise 400. `minParticipants` in the body is ignored; the server uses its own table. 409 if an active sports booking has the same sport, date and slot (also when the database's unique index catches a simultaneous request). The invitations themselves are still sent afterwards through `/api/invitation/send` |
-| DELETE | `?id=` | **Only the host** (403 otherwise). Marks `cancelled` with `cancelledAt` and deletes its invitations. Response `{message:"Canceled"}`. No penalty. 400 no id; 404 not found; 200 if already cancelled |
+| DELETE | `?id=` | **Only the host** (403 otherwise). Marks `cancelled` with `cancelledAt`, `cancelReason: "host"` and deletes its invitations. Response `{message:"Canceled"}`. No penalty. 400 no id; 404 not found; 200 if already cancelled |
 
 ### Co-working: `/api/coworkspace` (login required; `route.ts` delegates to `coworkspace.ts`)
 - **Server space list** (must match the UI list): `hm-private-room` (2), `hm-605-table` (12), `hm-7f-table` (6) for hub HM; `kllc-meeting-room` (2), `kllc-karaoke` (1), `kllc-game-room` (1) for hub KLLC.
@@ -106,13 +106,13 @@ The per-IP numbers in this table are for `TRUST_PROXY=true`. Without it (the def
 | Route | Method | Body | Behaviour |
 |---|---|---|---|
 | `/api/invitation/send` | POST | `email, reservationId` | Sender is the logged-in user. The reservation must exist, be active, and be **hosted by the sender** (403). Receiver found by email (404). 409 if already invited. Creates a `pending` invitation expiring in 1 hour |
-| `/api/invitation/respond` | POST | `invitationId, response` | `response` must be `accepted` or `declined` (400). Only the **receiver** can respond (403). 410 if missing, expired, or its reservation is already cancelled. On `declined`, if declined invitations are **more than half** of all invitations for that reservation, the reservation becomes `cancelled` (with `cancelledAt`) and every invitation still `pending` is set to `expired`. `GET /api/reservation` also hides pending invitations whose reservation is cancelled |
+| `/api/invitation/respond` | POST | `invitationId, response` | `response` must be `accepted` or `declined` (400). Only the **receiver** can respond (403). 410 if missing, expired (an overdue one is first marked `expired`), or its reservation is already cancelled. On `declined`, if "no" invitations (declined **or expired**, owner decision 2026-12-15; switch `EXPIRED_COUNTS_AS_NO` in `lib/invitations.ts`) are **more than half** of all invitations for that reservation, the reservation becomes `cancelled` (with `cancelledAt`) and every invitation still `pending` is set to `expired`. `GET /api/reservation` also hides pending invitations whose reservation is cancelled |
 
 ## Business rules (server side)
 - Role from email domain; only students book private co-working rooms.
 - One active booking per sport, date and slot.
 - Only the host cancels a reservation or invites people to it; only the invitee answers an invitation.
-- Invitation expiry 1 hour; more than 50% declines cancel the reservation.
+- Invitation expiry 1 hour, applied lazily by `expireOverdueInvitations()` (pending + `expiresAt` passed becomes `expired`, then the auto-cancel rule is checked for those bookings). More than 50% "no" (declined or expired) cancels the reservation.
 - Cancellation: soft delete, frees the slot, **no penalty or ban**.
 - Minimum participants per sport is enforced in the browser only (`sport.tsx`), not by the server.
 - Sign-up stops at `MAX_USERS` accounts when that variable is set.
