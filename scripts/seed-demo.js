@@ -5,6 +5,8 @@
  *
  * - Reads MONGODB_URI from .env.local.
  * - Safe to run again: it only touches the 7 demo emails below (upsert).
+ * - Every demo account gets the default profile picture (/default_profile.png) when it has
+ *   no picture yet (new, missing, null or empty). A picture a demo user uploaded is kept.
  * - Each account's password is the first part of its email (the text before the @),
  *   for example student1@kmitl.ac.th -> "student1", visitor@example.com -> "visitor".
  *   These are deliberately simple LOCAL demo passwords. Never use this on a public site.
@@ -12,6 +14,8 @@
 require("dotenv").config({ path: ".env.local" });
 const mongoose = require("mongoose");
 const bcrypt = require("bcrypt");
+
+const DEFAULT_AVATAR = "/default_profile.png"; // file in /public
 
 const DEMO_USERS = [
   { name: "Demo Student 1", email: "student1@kmitl.ac.th" },
@@ -42,6 +46,11 @@ async function main() {
         $setOnInsert: { gender: "prefer-not-to-say", createdAt: now },
       },
       { upsert: true }
+    );
+    // Fix accounts that already exist without a picture; keep uploaded ones.
+    await users.updateOne(
+      { email: u.email, $or: [{ image: { $exists: false } }, { image: null }, { image: "" }] },
+      { $set: { image: DEFAULT_AVATAR } }
     );
     console.log(`ok  ${u.email}  (${role})  password: ${plainPassword}`);
   }

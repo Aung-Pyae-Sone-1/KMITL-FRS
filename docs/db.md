@@ -16,7 +16,7 @@ Mongoose runs in **strict mode** (default): any field not in a schema is silentl
 | `email` | String, unique, lower-cased and trimmed by the schema | Login identity. The session token carries the user id and email |
 | `role` | `"student"` or `"user"`, default `"user"` | Set from the email domain by `lib/user-role.ts` (`@kmitl.ac.th` → student). Refreshed at login |
 | `password` | String | **bcrypt hash**. Absent for Google-only accounts |
-| `image` | String | Google picture URL or `/avatars/<file>` path |
+| `image` | String | Google picture URL, `/avatars/<file>` path, or `/default_profile.png`. `npm run seed:demo` sets the default picture on every demo account that has none (uploaded pictures are kept) |
 | `dob` | Date | |
 | `address`, `phoneNumber` | String | |
 | `gender` | `male | female | other | prefer-not-to-say`, default `prefer-not-to-say` | |

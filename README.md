@@ -107,7 +107,7 @@ Open <http://localhost:3000>.
 | `npm run build` | Production build (also type-checks) |
 | `npm run start` | Serve the production build (run `build` first) |
 | `npm run lint` | Run ESLint |
-| `npm run seed:demo` | Create or reset the 7 demo accounts (password = text before the @) |
+| `npm run seed:demo` | Create or reset the 7 demo accounts (password = text before the @) and give each the default profile picture if it has none |
 
 ### Forgot password (local, no email)
 1. On the login page click **Forgot Password?**, type the account's email, send.
