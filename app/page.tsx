@@ -214,7 +214,7 @@ export default function Home() {
           <div className="max-w-6xl mx-auto p-6">
             {activeCategory === 'sports' && <SportsCategory user={currentUser!} onAddReservation={fetchUserReservations} onBack={() => setActiveCategory(null)} />}
             {activeCategory === 'membership' && <MembershipCategory user={currentUser!} onAddReservation={fetchUserReservations} onBack={() => setActiveCategory(null)} />}
-            {activeCategory === 'exercise' && <ExerciseCategory user={currentUser!} onAddReservation={fetchUserReservations} onBack={() => setActiveCategory(null)} />}
+            {activeCategory === 'exercise' && <ExerciseCategory />}
           </div>
         ) : (
           /* DASHBOARD VIEW (Only shows if none of the above are active) */
