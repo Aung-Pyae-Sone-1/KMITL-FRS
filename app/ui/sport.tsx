@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useState, FormEvent } from "react";
-import { Users, Calendar, Clock, Mail, X, ChevronLeft } from "lucide-react";
+import { Users, Calendar, Clock, Mail, X } from "lucide-react";
 
 type SportType = "football" | "volleyball" | "badminton" | "tabletennis";
 
@@ -128,15 +128,15 @@ export function SportsCategory({ user, onAddReservation, onBack }: any) {
 
   return (
     <div className="max-w-2xl mx-auto p-6">
-      <button
-        onClick={() => setSelectedSport(null)}
-        className="mb-6 inline-flex items-center gap-2 rounded-xl border border-blue-100 bg-blue-50 px-3.5 py-2 text-sm font-black text-[#0070f3] shadow-sm transition-all hover:bg-blue-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-200"
-      >
-        <ChevronLeft size={16} />
-        Back to Sports
-      </button>
-
-      <div className="bg-white rounded-[2.5rem] border border-gray-100 p-10 shadow-sm">
+      <div className="relative bg-white rounded-[2.5rem] border border-gray-100 p-10 shadow-sm">
+        <button
+          type="button"
+          onClick={() => setSelectedSport(null)}
+          aria-label="Cancel booking"
+          className="absolute top-5 right-5 rounded-full p-2 text-white opacity-80 transition hover:opacity-100 hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/40"
+        >
+          <X size={22} />
+        </button>
         <div className="flex items-center gap-5 mb-10">
           <span className="text-6xl">{config.icon}</span>
           <div>
