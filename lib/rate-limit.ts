@@ -125,11 +125,24 @@ export async function refund(key: string): Promise<void> {
 }
 
 /**
- * Client IP. On Vercel the platform sets x-forwarded-for itself (the first entry is the real
- * client), so it can be trusted there. On a plain server without a trusted proxy a client could
- * send its own header and pick a fresh "IP" each time, so only trust this behind a proxy you control.
+ * Should we believe the x-forwarded-for / x-real-ip headers? They are written by whoever sends
+ * the request, unless a proxy YOU control (Vercel, nginx, ...) overwrites them. So the safe
+ * default is NO. Set TRUST_PROXY=true in .env.local only when such a proxy is in front of the app.
+ */
+const TRUST_PROXY = process.env.TRUST_PROXY === "true";
+
+/**
+ * Client IP, or the single name "shared" when headers are not trusted.
+ *
+ * Why "shared": a plain Next.js route handler cannot see the real network address, only these
+ * headers. If we trusted them without a proxy, an attacker could send a new fake address with
+ * every request and get a fresh counter every time (the limit would never trigger). With "shared",
+ * everyone is counted together, so the limit cannot be dodged. The price: one noisy client can use
+ * up the allowance of all IP-based limits, so those are multiplied by IP_FACTOR below. The
+ * per-email limits are unaffected and are the real protection for each account.
  */
 export function getClientIp(req: Request): string {
+  if (!TRUST_PROXY) return "shared";
   const forwarded = req.headers.get("x-forwarded-for");
   const first = forwarded?.split(",")[0]?.trim();
   return first || req.headers.get("x-real-ip")?.trim() || "unknown";
@@ -154,10 +167,18 @@ export function tooManyRequests(retryAfterSec: number, message?: string): Respon
   );
 }
 
+/**
+ * Without a trusted proxy every client shares ONE "IP" counter (see getClientIp), so the
+ * IP-based allowances are made 5 times bigger to leave room for several honest people.
+ */
+const IP_FACTOR = TRUST_PROXY ? 1 : 5;
+
 /** Limits in one place so they are easy to tune. Windows are in seconds. */
 export const LIMITS = {
   loginPerEmail: { limit: 5, windowSec: 15 * 60 },
-  loginPerIp: { limit: 20, windowSec: 15 * 60 },
-  registerPerIp: { limit: 5, windowSec: 60 * 60 },
-  googlePerIp: { limit: 20, windowSec: 15 * 60 },
+  loginPerIp: { limit: 20 * IP_FACTOR, windowSec: 15 * 60 },
+  registerPerIp: { limit: 5 * IP_FACTOR, windowSec: 60 * 60 },
+  googlePerIp: { limit: 20 * IP_FACTOR, windowSec: 15 * 60 },
+  forgotPerIp: { limit: 5 * IP_FACTOR, windowSec: 60 * 60 },
+  forgotPerEmail: { limit: 3, windowSec: 60 * 60 },
 } as const;
