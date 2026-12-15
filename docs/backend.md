@@ -1,6 +1,6 @@
 # Backend
 
-The backend is the set of **Next.js API routes** (`route.ts` files exporting `GET`, `POST`, `PATCH`, `DELETE`). Each returns JSON. There is no separate server. Last updated: 2026-12-15 (server-side login added, NextAuth removed, penalty removed; small fixes after the database test: password length, forgot-password limit, trusted-proxy setting, invitations after auto-cancel).
+The backend is the set of **Next.js API routes** (`route.ts` files exporting `GET`, `POST`, `PATCH`, `DELETE`). Each returns JSON. There is no separate server. Last updated: 2026-12-15 (server-side login, NextAuth removed, penalty removed, fixes after the database test, invitation expiry and the Invitations page data, cancelled reservations list).
 
 ## Environment variables
 | Variable | Used by | Required |
@@ -61,7 +61,7 @@ The per-IP numbers in this table are for `TRUST_PROXY=true`. Without it (the def
 - The IP is checked first, so a blocked IP cannot make the database grow with new email counters. Emails are hashed so raw addresses are not stored in the counter collection.
 - Register counts every attempt, even invalid ones, so junk floods are throttled too.
 
-**What the caller sees:** HTTP **429**, header `Retry-After: <seconds>`, body `{"message":"Too many attempts. Please try again in about N minutes."}`. The login page shows `data.message` in an alert, so no frontend change was needed.
+**What the caller sees:** HTTP **429**, header `Retry-After: <seconds>`, body `{"message":"Too many attempts. Please try again in about N minutes."}`. The login page shows `data.message` in a pop-up bar, so no frontend change was needed.
 
 **Fail-open choice.** If the limiter's own database call throws, we log `RATE_LIMIT_ERROR` and let the request through. If MongoDB is truly down, login fails anyway because the route needs the database, so "fail-closed" would add no protection there. It would only turn a small limiter-only fault into "nobody can log in". For a small demo, availability wins; the logged error tells you to look.
 
@@ -114,11 +114,12 @@ The per-IP numbers in this table are for `TRUST_PROXY=true`. Without it (the def
 - Only the host cancels a reservation or invites people to it; only the invitee answers an invitation.
 - Invitation expiry 1 hour, applied lazily by `expireOverdueInvitations()` (pending + `expiresAt` passed becomes `expired`, then the auto-cancel rule is checked for those bookings). More than 50% "no" (declined or expired) cancels the reservation.
 - Cancellation: soft delete, frees the slot, **no penalty or ban**.
-- Minimum participants per sport is enforced in the browser only (`sport.tsx`), not by the server.
+- Minimum participants per sport (Football 6, Volleyball 6, Badminton 4, Table Tennis 2) is enforced by the server in `POST /api/reservation`, and also checked in the browser (`sport.tsx`) for a faster message.
+- Double booking: the same sport, date and slot (or the same co-working unit, date and slot) cannot be active twice; the database's partial unique indexes back up the check (409).
 - Sign-up stops at `MAX_USERS` accounts when that variable is set.
 
 ## Scripts
-`scripts/seed-demo.js` (`npm run seed:demo`): upserts 7 demo users (`student1..6@kmitl.ac.th` as students, `visitor@example.com` as user). Each password is the part of the email before the @ (`student1`, ..., `visitor`), stored as a bcrypt hash. Touches only those emails. Local use only.
+`scripts/seed-demo.js` (`npm run seed:demo`): upserts 7 demo users (`student1..6@kmitl.ac.th` as students, `visitor@example.com` as user). Each password is the part of the email before the @ (`student1`, ..., `visitor`), stored as a bcrypt hash. Touches only those emails. Gives each account `/default_profile.png` as its picture when it has none (an uploaded picture is kept). Local use only.
 
 ## Removed on 2026-12-15
 - NextAuth (`/api/auth/[...nextauth]`, `SessionProvider`, the `next-auth` package).
@@ -127,4 +128,4 @@ The per-IP numbers in this table are for `TRUST_PROXY=true`. Without it (the def
 - The `localStorage["authToken"]` token.
 
 ## Known gaps (backend)
-Tracked in [plan.md](../plan.md): no unique index against double booking; reset links are printed in the terminal, not emailed (fine locally); avatars stored on local disk; inconsistent error shapes (`message` vs `error`);  no automated tests; minimum participants not enforced on the server.
+Tracked in [plan.md](../plan.md): reset links are printed in the terminal, not emailed (fine locally); avatars stored on local disk (`public/avatars`, git-ignored); inconsistent error shapes (`message` vs `error`); no automated tests; Google login and avatar upload never tested for real; session cookies are not revoked after a password reset or logout (a stolen cookie works until it expires); invitations a user accepted are returned only in `received`, never in `owned`, so they do not appear on that user's Reservations page.

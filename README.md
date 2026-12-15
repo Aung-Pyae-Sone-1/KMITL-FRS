@@ -13,6 +13,7 @@ A full-stack web app where KMITL students and visitors reserve **sports courts**
 | [Tech stack](#tech-stack) | Tools and versions |
 | [Project structure](#project-structure) | Where things live |
 | [Documentation for each part](#documentation-for-each-part) | `docs/` and the shared plan and progress files |
+| [Git and pull requests](#git-and-pull-requests) | The two remotes and how work reaches the team repository |
 | [Known gaps](#known-gaps) | What is unfinished |
 | [Working on this project](#working-on-this-project) | Rules for keeping docs in sync |
 
@@ -132,12 +133,15 @@ Open <http://localhost:3000>.
 
 - **Accounts:** register / log in with email and password, or with Google. Role is decided by email domain: `@kmitl.ac.th` = **student**, anything else = **user**. The server keeps you logged in with an httpOnly `session` cookie (7 days). New accounts stop being created once `MAX_USERS` users exist (if set).
 - **Demo accounts:** 7 accounts created by `npm run seed:demo` (6 students and 1 visitor), enough to demo invitations and the decline rule.
+- **Demo accounts on the login page:** a plain green **Demo guide** link in the top right corner opens `/guide`.
 - **Guide page (`/guide`):** lists the 7 demo accounts and roles, each account's password (the text before the @ in its email), a warning about the sign-up limit (flooding protection), and what to try. The login page has a link to it at the top.
 - **Sports:** football, volleyball (min **6** players each), badminton (min **4**), table tennis (min **2**). The host picks a date and an hourly slot (06:00 to 19:00), adds invitee emails (host + invitees must reach the minimum), and the booking is created. One active booking per sport, date and slot.
 - **Invitations:** invitees see their invitations on the **Invitations** page, opened from the orange **Invites (n)** text link in the navbar (n = invites still waiting). The page lists **Pending** first (Accept / Decline, time left), then **Accepted**, then **Declined** (expired invites sit here too, marked "Expired"). An invitation expires **1 hour** after it is sent and then becomes `expired` (hidden from the invitee, shown as expired to the host). If **more than 50%** of the invitations to a reservation are a "no" (declined **or expired**), the reservation is cancelled automatically and the invitations still pending are marked `expired`.
-- **Co-working:** hubs **HM** (Private Room ×2, Open Tables HM-605 ×12, Open Tables HM 7th Floor ×6) and **KLLC** (Meeting Room ×2, Karaoke Room ×1, Game Room ×1). Hourly slots 06:00 to 19:00. **Private rooms are for students only.**
+- **Pop-up messages:** every success or error (login, booking, cancelling, profile, invitations) appears as a small **pop-up bar at the top of the screen** (a "toast") that disappears by itself after a few seconds. The app no longer uses the browser's own `alert()` / `confirm()` boxes.
+- **Date picker:** the sports and co-working forms use an **in-app calendar** (days before today are disabled) instead of the browser's native date field, which froze on some browsers.
+- **Co-working:** hubs **HM** (Private Room ×2, Open Tables HM-605 ×12, Open Tables HM 7th Floor ×6) and **KLLC** (Meeting Room ×2, Karaoke Room ×1, Game Room ×1). Hourly slots 06:00 to 19:00. **Private rooms are for students only.** The page opens on **HM**; two tab buttons (HM / KLLC) switch hub.
 - **Exercise:** information page for the gym and swimming pool (hours and fees). It is not bookable.
-- **Reservations** (orange text link in the navbar; the page is titled My Reservations): reservations you host (with each invitee's status) and cancel. Invitations to other people's bookings are on the Invitations page (header "Invites").
+- **Reservations** (orange text link in the navbar; the page is titled My Reservations): reservations you host (with each invitee's status) and cancel (a centered "Cancel this booking?" dialog asks first). Below the active ones, a **Cancelled Reservations** section shows your recent cancelled bookings and why (you cancelled, or too many invitees said no). Invitations to other people's bookings are on the Invitations page (header "Invites").
 - **Cancelling:** a reservation can be cancelled by the user. It is marked `cancelled`, its invitations are removed and the slot becomes free again. **There is no penalty or ban** (this rule was removed on 2026-12-15).
 - **Profile:** edit name, date of birth, address, phone, gender; upload an avatar (JPG/PNG/WEBP/GIF, max 5 MB).
 
@@ -158,15 +162,18 @@ KMITL-FRS/
 ├─ app/
 │  ├─ page.tsx                 App shell: login gate, navbar, dashboard, view switching
 │  ├─ layout.tsx, globals.css
-│  ├─ ui/                      React components (login, sport, coworkspace, exercise,
-│  │                           reservation_summary, profile_page, invitation_list)
+│  ├─ ui/                      React components: login, sport, coworkspace, exercise,
+│  │                           reservation_summary, invitations-page, profile_page,
+│  │                           date-picker (in-app calendar), notifications (pop-up bar),
+│  │                           invitation_list (unused)
 │  ├─ guide/page.tsx           Public guide: demo accounts and sign-up limit warning
 │  ├─ reset-password/[token]/  Reset-password page (opened from the link printed in the terminal)
 │  ├─ auth/google/route.ts     Google login endpoint
 │  └─ api/                     login, register, forgot-password, reset-password, reservation, coworkspace,
 │                              invitation/{send,respond}, user/{update,upload-avatar}, auth/{me,logout}
 ├─ models/                     Mongoose schemas: User, Reservation, Invitation
-├─ lib/                        mongodb.ts (connection), auth.ts (session cookie + who-is-calling), user-role.ts (role from email)
+├─ lib/                        mongodb.ts (connection), auth.ts (session cookie + who-is-calling), user-role.ts (role from email),
+│                              invitations.ts (1-hour expiry + auto-cancel rule), rate-limit.ts, password-rules.ts
 ├─ scripts/                    seed-demo.js (demo accounts)
 ├─ docs/                       frontend.md, backend.md, db.md
 ├─ public/                     Static files (and uploaded avatars)
@@ -184,13 +191,28 @@ KMITL-FRS/
 | [plan.md](plan.md) | Goals, decisions, and the to-do roadmap |
 | [progress.md](progress.md) | Dated log of what has been done |
 
+## Git and pull requests
+
+This project has two remotes on the owner's computer:
+
+| Remote | Points to | What it is |
+|---|---|---|
+| `origin` | `github.com/Aung-Pyae-Sone-1/KMITL-FRS` | The owner's own repository (not a fork of the team repository) |
+| `upstream` | `github.com/PyPhu/soft-dev` | The **team repository**. The owner has write access |
+
+Work reaches the team repository in one way: make a new branch from `main`, commit, `git push -u upstream <branch>`, then open a **pull request** on PyPhu/soft-dev and merge it there. Afterwards update your own copy: `git switch main`, `git merge --ff-only upstream/main`, `git push origin main`. One commit per feature. `plan.md` and `progress.md` are in `.gitignore`: they are local notes and are never committed.
+
 ## Known gaps
 
 These are open items tracked in [plan.md](plan.md):
+- **No automated tests.** Everything was checked by hand against a throwaway database.
+- **Not tested for real:** Google login (needs your own Google client id) and avatar upload.
+- **Accepted invites do not appear in the invitee's Reservations page.** The invitee sees them only on the Invitations page (Accepted group).
+- **Exercise booking** is not built: the page is information only.
+- Cleanup left over: `app/ui/invitation_list.tsx` is not used, the sign-up form still has a Student ID box (ignored), and `app/page.tsx` uses `any` types.
 - Login, sign-up, Google login and forgot-password are rate limited (login: 5 tries per email per 15 minutes; forgot-password: 3 per email and 5 per hour per IP; register: 5 per hour per IP; limits per IP are 5 times higher unless `TRUST_PROXY=true`, because without a trusted proxy everyone shares one counter). After 5 wrong passwords an account is locked for up to 15 minutes, even for the right password. If you lock yourself out while testing, wait or run `db.ratelimits.deleteMany({})` in MongoDB (see docs/backend.md, "Rate limiting").
-- Co-working bookings made before 2026-12-15 were saved without their co-working fields; they show under Sports and can be cancelled or deleted (see docs/db.md).
+- Co-working bookings made before 2026-12-15 have no `type` field; they show under Sports and can be cancelled or deleted (see docs/db.md).
 - Password reset has no email: the reset link is printed in the terminal running `npm run dev` (see "Forgot password" below).
-- Exercise has no booking.
 
 ## Working on this project
 

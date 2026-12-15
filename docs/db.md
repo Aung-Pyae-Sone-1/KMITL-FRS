@@ -1,6 +1,6 @@
 # Database
 
-**MongoDB** accessed through **Mongoose 9**. Connection string comes from `MONGODB_URI` (`.env.local`). Last updated: 2026-12-15 (co-working fields and unique indexes added to Reservation).
+**MongoDB** accessed through **Mongoose 9**. Connection string comes from `MONGODB_URI` (`.env.local`). Last updated: 2026-12-15 (co-working fields, unique indexes, `cancelReason`, expired invitations, default demo avatars).
 
 ## Connection (`lib/mongodb.ts`)
 `connectDB()` connects once and caches the connection on `global.mongoose` so hot reloads and many requests reuse one connection. Every API route calls `await connectDB()` first. If `MONGODB_URI` is missing the module throws at import time.
@@ -22,7 +22,7 @@ Mongoose runs in **strict mode** (default): any field not in a schema is silentl
 | `gender` | `male | female | other | prefer-not-to-say`, default `prefer-not-to-say` | |
 | `createdAt`, `updatedAt` | Date | automatic |
 
-Not in the schema (so not stored): `studentId` (the sign-up form still has the box, the server ignores it), (nothing else is missing).
+Not in the schema (so not stored): `studentId` (the sign-up form still has the box, the server ignores it).
 
 Password reset fields (added 2026-12-15): `resetTokenHash` (String, SHA-256 of the reset token) and `resetTokenExpiry` (Date). Both are `select: false`, so normal queries never load or return them. They are removed when the password is reset.
 
