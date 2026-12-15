@@ -2,14 +2,14 @@ export const runtime = "nodejs";
 
 import { NextResponse } from "next/server";
 import { OAuth2Client } from "google-auth-library";
-import jwt from "jsonwebtoken";
 
 import connectDB from "@/lib/mongodb";
 import User from "@/models/User";
 import { getRoleFromEmail } from "@/lib/user-role";
+import { checkSignupAllowed, createSessionToken, setSessionCookie } from "@/lib/auth";
+import { LIMITS, getClientIp, hit, tooManyRequests } from "@/lib/rate-limit";
 
 const googleClientId = process.env.GOOGLE_CLIENT_ID;
-const jwtSecret = process.env.JWT_SECRET || process.env.NEXTAUTH_SECRET;
 const oauthClient = new OAuth2Client(googleClientId);
 
 export async function POST(req: Request) {
@@ -21,12 +21,13 @@ export async function POST(req: Request) {
       );
     }
 
-    if (!jwtSecret) {
-      return NextResponse.json(
-        { message: "Missing JWT secret on server" },
-        { status: 500 }
-      );
-    }
+    // Rate limit per IP, before the (comparatively expensive) Google token verification.
+    const ipHit = await hit(
+      `google:ip:${getClientIp(req)}`,
+      LIMITS.googlePerIp.limit,
+      LIMITS.googlePerIp.windowSec
+    );
+    if (!ipHit.allowed) return tooManyRequests(ipHit.retryAfterSec);
 
     const { credential } = await req.json();
     if (!credential) {
@@ -51,12 +52,17 @@ export async function POST(req: Request) {
 
     await connectDB();
 
-    let user = await User.findOne({ email: payload.email });
-    const role = getRoleFromEmail(payload.email);
+    const email = payload.email.trim().toLowerCase();
+    let user = await User.findOne({ email });
+    const role = getRoleFromEmail(email);
     if (!user) {
+      const signup = await checkSignupAllowed();
+      if (!signup.ok) {
+        return NextResponse.json({ message: signup.message }, { status: 403 });
+      }
       user = await User.create({
         name: payload.name || payload.email,
-        email: payload.email,
+        email,
         image: payload.picture || "",
         role,
       });
@@ -74,26 +80,18 @@ export async function POST(req: Request) {
       }
     }
 
-    const token = jwt.sign(
-      {
-        sub: String(user._id),
-        email: user.email,
-        name: user.name || "",
-        role,
-      },
-      jwtSecret,
-      { expiresIn: "7d" }
-    );
-
-    return NextResponse.json({
+    const res = NextResponse.json({
       message: "Google login success",
-      token,
       user: {
+        _id: String(user._id),
         name: user.name || "",
         email: user.email,
+        image: user.image || "",
         role,
       },
     });
+    setSessionCookie(res, createSessionToken(user));
+    return res;
   } catch (error) {
     console.error("GOOGLE AUTH ERROR:", error);
     return NextResponse.json(

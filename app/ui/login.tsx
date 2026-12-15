@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import Link from "next/link";
 import { 
   GraduationCap, Mail, Lock, User, Chrome, 
   ShieldCheck, CheckCircle2, XCircle, Eye, EyeOff, ArrowLeft 
@@ -40,7 +41,7 @@ declare global {
 }
 
 interface LoginProps {
-  onLogin: (user: { name: string; email: string; role: "student" | "user" }) => void;
+  onLogin: (user: { _id?: string; name: string; email: string; image?: string; role: "student" | "user" }) => void;
 }
 
 export function Login({ onLogin }: LoginProps) {
@@ -118,7 +119,6 @@ export function Login({ onLogin }: LoginProps) {
             return;
           }
 
-          localStorage.setItem("authToken", data.token);
           onLogin(data.user);
         } catch (error) {
           console.error(error);
@@ -169,9 +169,6 @@ export function Login({ onLogin }: LoginProps) {
         alert(data.message || "Something went wrong");
         return;
       }
-      if (data.token) {
-        localStorage.setItem("authToken", data.token);
-      }
       alert(data.message);
       onLogin(data.user);
     } catch (error) {
@@ -210,7 +207,7 @@ export function Login({ onLogin }: LoginProps) {
           </button>
           
           <h2 className="text-2xl font-bold text-gray-900 mb-2">Reset Password</h2>
-          <p className="text-gray-500 text-sm mb-6">Enter your email and we&apos;ll generate a reset link in the terminal.</p>
+          <p className="text-gray-500 text-sm mb-6">Enter your email. There is no email service, so the reset link is printed in the server terminal (the window running <code>npm run dev</code>). The link works for 15 minutes.</p>
           
           <form onSubmit={handleForgotSubmit} className="space-y-4">
             <div>
@@ -237,7 +234,13 @@ export function Login({ onLogin }: LoginProps) {
   }
 
   return (
-    <div className="aurora-bg min-h-screen w-full flex items-center justify-center p-4">
+    <div className="aurora-bg relative min-h-screen w-full flex items-center justify-center p-4">
+      <Link
+        href="/guide"
+        className="absolute top-4 left-1/2 -translate-x-1/2 rounded-full border border-orange-500/60 px-4 py-1.5 text-xs font-bold text-orange-500 hover:bg-orange-500/10"
+      >
+        New here? Read the guide: demo accounts and sign-up limit →
+      </Link>
       <div className="w-full max-w-md">
         <div className="text-center mb-8">
           <div className="inline-flex items-center justify-center w-20 h-20 bg-white rounded-full mb-4 shadow-lg">

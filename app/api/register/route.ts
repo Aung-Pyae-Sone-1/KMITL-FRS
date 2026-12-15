@@ -5,10 +5,21 @@ import bcrypt from "bcrypt";
 import connectDB from "@/lib/mongodb";
 import User from "@/models/User";
 import { getRoleFromEmail } from "@/lib/user-role";
+import { checkSignupAllowed, createSessionToken, setSessionCookie } from "@/lib/auth";
+import { LIMITS, getClientIp, hit, tooManyRequests } from "@/lib/rate-limit";
 
 export async function POST(req: Request) {
   try {
-    const { name, email, password, confirmPassword, studentId } = await req.json();
+    // Rate limit per IP: every attempt counts (even invalid ones) so junk floods are throttled too.
+    const ipHit = await hit(
+      `register:ip:${getClientIp(req)}`,
+      LIMITS.registerPerIp.limit,
+      LIMITS.registerPerIp.windowSec
+    );
+    if (!ipHit.allowed) return tooManyRequests(ipHit.retryAfterSec);
+
+    const { name, email: rawEmail, password, confirmPassword } = await req.json();
+    const email = typeof rawEmail === "string" ? rawEmail.trim().toLowerCase() : "";
 
     // ADDED: Validate all required fields including confirmation
     if (!name || !email || !password || !confirmPassword) {
@@ -28,6 +39,11 @@ export async function POST(req: Request) {
 
     await connectDB();
 
+    const signup = await checkSignupAllowed();
+    if (!signup.ok) {
+      return NextResponse.json({ message: signup.message }, { status: 403 });
+    }
+
     const existingUser = await User.findOne({ email });
     if (existingUser) {
       return NextResponse.json(
@@ -43,20 +59,23 @@ export async function POST(req: Request) {
       email,
       role: getRoleFromEmail(email),
       password: hashedPassword,
-      studentId,
     });
 
-    return NextResponse.json(
+    const res = NextResponse.json(
       {
         message: "Account created successfully",
         user: {
+          _id: String(user._id),
           name: user.name,
           email: user.email,
+          image: user.image || "",
           role: user.role,
         },
       },
       { status: 201 }
     );
+    setSessionCookie(res, createSessionToken(user));
+    return res;
   } catch (err) {
     console.error("REGISTER ERROR:", err);
     return NextResponse.json(

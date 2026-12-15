@@ -1,84 +1,70 @@
 import { NextResponse } from "next/server";
 import bcrypt from "bcrypt";
-import jwt from "jsonwebtoken";
 
-import connectDB from "@/lib/mongodb"; // ✅ FIXED
+import connectDB from "@/lib/mongodb";
 import User from "@/models/User";
 import { getRoleFromEmail } from "@/lib/user-role";
+import { createSessionToken, setSessionCookie } from "@/lib/auth";
+import { LIMITS, getClientIp, hit, keyPart, refund, reset, tooManyRequests } from "@/lib/rate-limit";
 
 export async function POST(req: Request) {
   try {
     await connectDB();
-    const jwtSecret = process.env.JWT_SECRET || process.env.NEXTAUTH_SECRET;
-    if (!jwtSecret) {
-      return NextResponse.json(
-        { message: "Missing JWT secret on server" },
-        { status: 500 }
-      );
-    }
+
+    // Rate limit, step 1: per client IP (stops one machine trying many accounts).
+    // Checked BEFORE anything else so a blocked IP cannot create more counter documents.
+    const ipKey = `login:ip:${getClientIp(req)}`;
+    const ipHit = await hit(ipKey, LIMITS.loginPerIp.limit, LIMITS.loginPerIp.windowSec);
+    if (!ipHit.allowed) return tooManyRequests(ipHit.retryAfterSec);
 
     const { email, password } = await req.json();
 
     if (!email || !password) {
-      return NextResponse.json(
-        { message: "Missing fields" },
-        { status: 400 }
-      );
+      return NextResponse.json({ message: "Missing fields" }, { status: 400 });
     }
 
-    const user = await User.findOne({ email });
+    const normalizedEmail = String(email).trim().toLowerCase();
 
-    if (!user) {
-      return NextResponse.json(
-        { message: "User not found" },
-        { status: 404 }
-      );
+    // Step 2: per email (stops many machines hammering ONE account).
+    // Every attempt counts up front (atomic, so parallel guesses cannot slip through);
+    // a successful login clears it below.
+    const emailKey = `login:email:${keyPart(normalizedEmail)}`;
+    const emailHit = await hit(emailKey, LIMITS.loginPerEmail.limit, LIMITS.loginPerEmail.windowSec);
+    if (!emailHit.allowed) return tooManyRequests(emailHit.retryAfterSec);
+
+    const user = await User.findOne({ email: normalizedEmail });
+
+    // Same answer for "no such user", "Google-only account" and "wrong password"
+    // so the form does not reveal which emails exist.
+    const match = user?.password ? await bcrypt.compare(password, user.password) : false;
+    if (!user || !match) {
+      return NextResponse.json({ message: "Invalid email or password" }, { status: 401 });
     }
 
-    const match = await bcrypt.compare(password, user.password);
+    // Success: forget the failed attempts for this email, and give the IP its hit back
+    // (the IP counter is NOT cleared, so logging into your own account cannot wipe it).
+    await Promise.all([reset(emailKey), refund(ipKey)]);
 
-    if (!match) {
-      return NextResponse.json(
-        { message: "Wrong password" },
-        { status: 401 }
-      );
-    }
-
-    const role = getRoleFromEmail(user.email || email);
+    const role = getRoleFromEmail(user.email);
     if (user.role !== role) {
       user.role = role;
       await user.save();
     }
 
-    const token = jwt.sign(
-      {
-        sub: String(user._id),
-        email: user.email,
-        name: user.name || "",
-        role,
-      },
-      jwtSecret,
-      { expiresIn: "7d" }
-    );
-
-    return NextResponse.json({
+    const res = NextResponse.json({
       message: "Login success",
-      token,
       user: {
         _id: String(user._id),
         name: user.name || "",
-        email: user.email || email,
+        email: user.email,
         image: user.image || "",
         role,
       },
     });
-
+    setSessionCookie(res, createSessionToken(user));
+    return res;
   } catch (error) {
-    console.error(error);
-
-    return NextResponse.json(
-      { message: "Server error" },
-      { status: 500 }
-    );
+    console.error("LOGIN_ERROR:", error);
+    return NextResponse.json({ message: "Server error" }, { status: 500 });
   }
 }
