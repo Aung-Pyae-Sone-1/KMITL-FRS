@@ -1,11 +1,11 @@
+import { MIN_PASSWORD_LENGTH } from "@/lib/password-rules";
 import { NextResponse } from "next/server";
 import crypto from "crypto";
 import bcrypt from "bcrypt";
 import connectDB from "@/lib/mongodb";
 import User from "@/models/User";
 
-const MIN_PASSWORD_LENGTH = 6;
-
+// Minimum password length is shared with sign-up: lib/password-rules.ts
 /**
  * Step 2 of "forgot password". Body: { token, password }.
  * The token comes from the link printed by /api/forgot-password.
