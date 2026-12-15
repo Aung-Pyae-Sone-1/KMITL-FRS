@@ -1,6 +1,6 @@
 # Backend
 
-The backend is the set of **Next.js API routes** (`route.ts` files exporting `GET`, `POST`, `PATCH`, `DELETE`). Each returns JSON. There is no separate server. Last updated: 2026-12-15 (server-side login added, NextAuth removed, penalty removed).
+The backend is the set of **Next.js API routes** (`route.ts` files exporting `GET`, `POST`, `PATCH`, `DELETE`). Each returns JSON. There is no separate server. Last updated: 2026-12-15 (server-side login added, NextAuth removed, penalty removed; small fixes after the database test: password length, forgot-password limit, trusted-proxy setting, invitations after auto-cancel).
 
 ## Environment variables
 | Variable | Used by | Required |
@@ -9,10 +9,12 @@ The backend is the set of **Next.js API routes** (`route.ts` files exporting `GE
 | `JWT_SECRET` | `lib/auth.ts` (signs and checks the session cookie). `NEXTAUTH_SECRET` is still accepted as a fallback for old `.env.local` files | **Yes** |
 | `GOOGLE_CLIENT_ID` | `/auth/google` | For Google login |
 | `NEXT_PUBLIC_GOOGLE_CLIENT_ID` | browser (`login.tsx`) | For Google login |
+| `TRUST_PROXY` | `lib/rate-limit.ts` | Optional. `true` = believe the `x-forwarded-for` header for the client IP (only when a proxy you control sets it). Default (unset) = ignore the header |
 | `MAX_USERS` | `lib/auth.ts` `checkSignupAllowed()` | Optional. When set, no new account is created once that many users exist (register and first Google sign-in). Unset = no limit |
 
 ## Helpers (`lib/`)
 - `mongodb.ts`: cached `connectDB()`.
+- `password-rules.ts`: `MIN_PASSWORD_LENGTH` (6), used by sign-up, reset and both password forms so they cannot disagree.
 - `user-role.ts`: `getRoleFromEmail(email)` returns `"student"` if the email ends with `@kmitl.ac.th`, else `"user"`.
 - `auth.ts`: the login system.
   - `createSessionToken(user)` signs a 7-day JWT `{sub (user id), email, name, role}`.
@@ -50,6 +52,10 @@ Notes: the cookie is httpOnly, so page JavaScript cannot read it. `sameSite=lax`
 | `/api/login` | `login:email:<sha256 of lower-cased email>` | 5 attempts per 15 min |
 | `/api/register` | `register:ip:<ip>` | 5 per hour |
 | `/auth/google` | `google:ip:<ip>` | 20 per 15 min |
+| `/api/forgot-password` | `forgot:ip:<ip>` | 5 per hour |
+| `/api/forgot-password` | `forgot:email:<sha256 of lower-cased email>` | 3 per hour |
+
+The per-IP numbers in this table are for `TRUST_PROXY=true`. Without it (the default) they are **5 times larger** (login 100, register 25, google 100, forgot 25) because everyone shares one counter, see the trade-offs below. Forgot-password counts every request, whether or not the email has an account, so a 429 reveals nothing about which emails exist.
 
 - Login counts every attempt before checking the password (so parallel guesses cannot slip through). A **successful** login deletes the email counter and gives the IP its hit back. The IP counter is deliberately not cleared, so an attacker cannot wipe it by logging into their own account in between.
 - The IP is checked first, so a blocked IP cannot make the database grow with new email counters. Emails are hashed so raw addresses are not stored in the counter collection.
@@ -62,7 +68,7 @@ Notes: the cookie is httpOnly, so page JavaScript cannot read it. `sameSite=lax`
 **Trade-offs to know:**
 - **Lockout:** once an email has used its 5 tries, even the right password is refused until the window ends (up to 15 minutes). That is the price of per-account limiting: someone can lock a victim out of one account.
 - **Shared IPs:** many students on one campus network share an IP, so the per-IP limits (20 logins per 15 min) could trip for innocent users. Raise the limit if that happens.
-- **The IP must be trusted:** we read the first entry of `x-forwarded-for`. On Vercel the platform sets it, so it is reliable. On a plain server with no proxy a client can send a fake header, so locally the per-IP limits can be sidestepped (the per-email limit still works). Fine for local use.
+- **The IP header is only believed when you say so (`TRUST_PROXY=true`).** `x-forwarded-for` is just a header: a proxy you control (Vercel, nginx) overwrites it with the real address, but on a plain server the client writes it, so an attacker could send a new fake address with every request and get a fresh counter each time. So by default (`TRUST_PROXY` unset) we ignore the header and put **every client in one shared bucket named `shared`**. Nobody can dodge a shared counter. The cost is that one noisy client can use up the IP allowance of everybody, so the per-IP allowances are multiplied by 5 (`IP_FACTOR` in `lib/rate-limit.ts`); the per-email limits (the real protection of each account) are not affected. A Next.js route cannot read the raw network address, which is why we cannot simply use the real IP without a proxy.
 - Fixed windows allow a burst across a window boundary; acceptable here.
 
 **Changing the limits:** edit the numbers in `LIMITS` in `lib/rate-limit.ts` (`limit` = tries, `windowSec` = seconds) and restart. There are no environment variables. To reset a locked account while testing, delete its document: use MongoDB to run `db.ratelimits.deleteMany({})`, or wait for the window.
@@ -73,13 +79,13 @@ Notes: the cookie is httpOnly, so page JavaScript cannot read it. `sameSite=lax`
 ### Auth and users
 | Route | Method | Login | Body / query | Behaviour | Responses |
 |---|---|---|---|---|---|
-| `/api/register` | POST | no | `name, email, password, confirmPassword` | Required fields; passwords must match; email unique; `MAX_USERS` cap; bcrypt hash (cost 10); role from email; sets cookie | 201 `{user}`; 400; 403 sign-up full; 429 too many; 500 |
+| `/api/register` | POST | no | `name, email, password, confirmPassword` | Required fields; password at least 6 characters (`MIN_PASSWORD_LENGTH` in `lib/password-rules.ts`, the same rule as reset); passwords must match; email unique; `MAX_USERS` cap; bcrypt hash (cost 10); role from email; sets cookie | 201 `{user}`; 400 (also too-short password); 403 sign-up full; 429 too many; 500 |
 | `/api/login` | POST | no | `email, password` | `bcrypt.compare`; same error for unknown email, Google-only account and wrong password; refreshes role; sets cookie | 200 `{user}`; 400; 401 "Invalid email or password"; 429 too many; 500 |
 | `/auth/google` | POST | no | `credential` | Verify Google token, find or create user, set cookie. Path has no `/api` | 200 `{user}`; 400; 401; 403 sign-up full; 429 too many; 500 |
 | `/api/auth/me` | GET | yes | | Current user without password | 200 `{user}`; 401 |
 | `/api/auth/logout` | POST | no | | Clears the cookie | 200 |
-| `/api/forgot-password` | POST | no | `email` | Step 1 of password reset. If the email exists: makes a random token, stores only its SHA-256 hash + a 15-minute expiry on the user, and **prints the link `<origin>/reset-password/<token>` in the server terminal** (no email service). The reply is identical whether or not the email exists | 200 generic message; 400 no email; 500 |
-| `/api/reset-password` | POST | no | `token, password` | Step 2. Hashes the token, finds a user with that hash and an unexpired expiry, sets the new bcrypt password and removes the token in one atomic update (single use). Password must be ≥ 6 characters. Existing session cookies are not revoked | 200; 400 bad/expired token or short password; 500 |
+| `/api/forgot-password` | POST | no | `email` | Step 1 of password reset. If the email exists: makes a random token, stores only its SHA-256 hash + a 15-minute expiry on the user, and **prints the link `<origin>/reset-password/<token>` in the server terminal** (no email service). The reply is identical whether or not the email exists | 200 generic message; 400 no email; 429 too many (limits above); 500 |
+| `/api/reset-password` | POST | no | `token, password` | Step 2. Hashes the token, finds a user with that hash and an unexpired expiry, sets the new bcrypt password and removes the token in one atomic update (single use). Password must be ≥ 6 characters (`lib/password-rules.ts`). Existing session cookies are not revoked | 200; 400 bad/expired token or short password; 500 |
 | `/api/user/update` | PATCH | yes | any of `name, dob, address, phoneNumber, gender` | Updates **the logged-in user** only, and only those fields. Returns the user without password | 200 `{user}`; 404; 500 |
 | `/api/user/upload-avatar` | POST (multipart) | yes | `avatar` file | For the logged-in user. jpeg/png/webp/gif ≤ 5 MB; writes `public/avatars/<email>_<time>.<ext>`; removes the old file; saves URL. Returns user without password | 200 `{user}`; 400; 404; 500 |
 
@@ -100,7 +106,7 @@ Notes: the cookie is httpOnly, so page JavaScript cannot read it. `sameSite=lax`
 | Route | Method | Body | Behaviour |
 |---|---|---|---|
 | `/api/invitation/send` | POST | `email, reservationId` | Sender is the logged-in user. The reservation must exist, be active, and be **hosted by the sender** (403). Receiver found by email (404). 409 if already invited. Creates a `pending` invitation expiring in 1 hour |
-| `/api/invitation/respond` | POST | `invitationId, response` | `response` must be `accepted` or `declined` (400). Only the **receiver** can respond (403). 410 if missing or expired. On `declined`, if declined invitations are **more than half** of all invitations for that reservation, the reservation becomes `cancelled` |
+| `/api/invitation/respond` | POST | `invitationId, response` | `response` must be `accepted` or `declined` (400). Only the **receiver** can respond (403). 410 if missing, expired, or its reservation is already cancelled. On `declined`, if declined invitations are **more than half** of all invitations for that reservation, the reservation becomes `cancelled` (with `cancelledAt`) and every invitation still `pending` is set to `expired`. `GET /api/reservation` also hides pending invitations whose reservation is cancelled |
 
 ## Business rules (server side)
 - Role from email domain; only students book private co-working rooms.

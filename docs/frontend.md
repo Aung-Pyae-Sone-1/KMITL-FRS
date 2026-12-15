@@ -9,7 +9,7 @@ Everything the user sees. Built with **Next.js 16 App Router**, **React 19**, **
 | `app/layout.tsx` | Root HTML shell. Loads Geist fonts and sets the page title ("KMITL Reservation System") |
 | `app/page.tsx` | **The whole app UI at URL `/`** (see below) |
 | `app/guide/page.tsx` | Public page at `/guide` (server component, no login needed): the 7 demo accounts with roles, each account's password (the text before the @), a warning about the sign-up limit (`MAX_USERS`, shown as a number when set), role explanation and what to try. Linked from the top of the login screen |
-| `app/reset-password/[token]/page.tsx` | Page for `/reset-password/<token>`: new password + confirm, strength bar. Needs at least 6 characters. Posts `{token, password}` to `/api/reset-password`, then returns to the login page |
+| `app/reset-password/[token]/page.tsx` | Page for `/reset-password/<token>`: new password + confirm, strength bar. Needs at least 6 characters (`MIN_PASSWORD_LENGTH` from `lib/password-rules.ts`). Posts `{token, password}` to `/api/reset-password`, then returns to the login page |
 | `app/globals.css` | Tailwind import, dark-and-orange theme variables, `.glass-panel` and `.aurora-bg` helpers, and `!important` overrides that remap old blue/white Tailwind classes to the dark theme |
 
 All screens are **client components** (`"use client"`). The server work happens only in `app/api`.
@@ -33,7 +33,7 @@ Flow:
 
 | Component | Props | Does | API calls |
 |---|---|---|---|
-| `login.tsx` → `Login` | `onLogin(user)` | Pill link to `/guide` at the top, sign in / sign up toggle, forgot-password view (explains the reset link is printed in the server terminal), password strength bar, show/hide password, Google button (loads Google's script when `NEXT_PUBLIC_GOOGLE_CLIENT_ID` is set). The login cookie is set by the server; the page stores nothing | `POST /api/login`, `POST /api/register`, `POST /auth/google`, `POST /api/forgot-password` |
+| `login.tsx` → `Login` | `onLogin(user)` | Pill link to `/guide` at the top, sign in / sign up toggle, forgot-password view (explains the reset link is printed in the server terminal), password strength bar and a "at least 6 characters" hint (sign-up is blocked in the form below that length, and again by the server), show/hide password, Google button (loads Google's script when `NEXT_PUBLIC_GOOGLE_CLIENT_ID` is set). The login cookie is set by the server; the page stores nothing | `POST /api/login`, `POST /api/register`, `POST /auth/google`, `POST /api/forgot-password` |
 | `sport.tsx` → `SportsCategory` | `user, onAddReservation, onBack` | Choose sport (football, volleyball, badminton, table tennis), date (today or later), hourly slot 06:00 to 19:00, add invitee emails. Blocks submit until host + invitees ≥ the sport's minimum. Creates the reservation, then one invitation per email; if some invites fail the alert lists them | `POST /api/reservation`, `POST /api/invitation/send` |
 | `coworkspace.tsx` → `MembershipCategory` | `user, onAddReservation, onBack` | Choose hub (HM / KLLC), space, unit number, date, hourly slot. Hard-coded list of 6 spaces (must match the server list in `app/api/coworkspace/coworkspace.ts`). Private rooms refused in the browser for non-students | `POST /api/coworkspace` |
 | `exercise.tsx` → `ExerciseCategory` | `onBack` | Static gym and pool information (hours, fees). No booking | none |

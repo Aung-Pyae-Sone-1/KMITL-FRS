@@ -63,7 +63,7 @@ If two people click at the same moment, MongoDB lets one in and rejects the othe
 | `sender` | ObjectId → User | |
 | `receiver` | ObjectId → User | |
 | `reservation` | ObjectId → Reservation | |
-| `status` | `pending | accepted | declined | expired`, default `pending` | `expired` is never set automatically; expiry is checked only on respond |
+| `status` | `pending | accepted | declined | expired`, default `pending` | `expired` is set when the reservation is cancelled automatically (invitations nobody answered yet). The 1-hour expiry itself is only checked when someone responds |
 | `expiresAt` | Date | now + 1 hour |
 | `createdAt`, `updatedAt` | Date | automatic |
 
@@ -79,7 +79,7 @@ Reservation --(hostEmail / hostName text)--> User     (no ObjectId reference)
 ## Rules enforced in code (not by the database)
 - One active reservation per `sport + date + timeSlot` (sports) or per co-working unit + date + slot: checked in the POST routes **and** guaranteed by the unique indexes above.
 - Cancelling a reservation deletes its invitations.
-- More than 50% declined invitations cancel the reservation.
+- More than 50% declined invitations cancel the reservation; invitations still `pending` then become `expired` (and are hidden from invitees).
 
 ## Changing the schema
 Edit the file in `models/`, then update this document. There are no migrations; existing documents keep old fields until rewritten.

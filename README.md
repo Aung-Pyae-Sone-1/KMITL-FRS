@@ -64,6 +64,10 @@ NEXT_PUBLIC_GOOGLE_CLIENT_ID=your-google-client-id.apps.googleusercontent.com
 # Optional: stop creating new accounts once this many users exist (unset = no limit)
 # e.g. 37 = the 7 demo accounts + 30 more
 MAX_USERS=37
+
+# Optional: set to true ONLY if a proxy you control (Vercel, nginx...) sits in front of the app.
+# Leave it out when you run `npm run dev` on your own computer. See docs/backend.md, "Rate limiting".
+# TRUST_PROXY=true
 ```
 - `JWT_SECRET` can be any long random text. Generate one with `node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"`.
 - **Without the Google variables the app still works**: email + password sign-up and login do not need them. The Google button will just say it is not configured.
@@ -108,7 +112,7 @@ Open <http://localhost:3000>.
 ### Forgot password (local, no email)
 1. On the login page click **Forgot Password?**, type the account's email, send.
 2. Look at the terminal running `npm run dev`: it prints `[password reset] Link for ... http://localhost:3000/reset-password/<token>`.
-3. Open that link within 15 minutes, choose a new password (6+ characters). The link works once.
+3. Open that link within 15 minutes, choose a new password (6+ characters, the same rule as sign-up). The link works once.
 
 ### Troubleshooting
 | Symptom | Likely cause and fix |
@@ -130,7 +134,7 @@ Open <http://localhost:3000>.
 - **Demo accounts:** 7 accounts created by `npm run seed:demo` (6 students and 1 visitor), enough to demo invitations and the decline rule.
 - **Guide page (`/guide`):** lists the 7 demo accounts and roles, each account's password (the text before the @ in its email), a warning about the sign-up limit (flooding protection), and what to try. The login page has a link to it at the top.
 - **Sports:** football, volleyball (min **6** players each), badminton (min **4**), table tennis (min **2**). The host picks a date and an hourly slot (06:00 to 19:00), adds invitee emails (host + invitees must reach the minimum), and the booking is created. One active booking per sport, date and slot.
-- **Invitations:** invitees see pending invitations under My Reservations and accept or decline. An invitation expires **1 hour** after it is sent. If **more than 50%** of the invitations to a reservation are declined, the reservation is cancelled automatically.
+- **Invitations:** invitees see pending invitations under My Reservations and accept or decline. An invitation expires **1 hour** after it is sent. If **more than 50%** of the invitations to a reservation are declined, the reservation is cancelled automatically and the invitations nobody answered yet are marked `expired`, so they disappear from the invitees' lists.
 - **Co-working:** hubs **HM** (Private Room ×2, Open Tables HM-605 ×12, Open Tables HM 7th Floor ×6) and **KLLC** (Meeting Room ×2, Karaoke Room ×1, Game Room ×1). Hourly slots 06:00 to 19:00. **Private rooms are for students only.**
 - **Exercise:** information page for the gym and swimming pool (hours and fees). It is not bookable.
 - **My Reservations:** reservations you host, reservations you were invited to, accept/decline, cancel.
@@ -183,7 +187,7 @@ KMITL-FRS/
 ## Known gaps
 
 These are open items tracked in [plan.md](plan.md):
-- Login, sign-up and Google login are rate limited (login: 5 tries per email and 20 per IP per 15 minutes; register: 5 per hour per IP). After 5 wrong passwords an account is locked for up to 15 minutes, even for the right password. If you lock yourself out while testing, wait or run `db.ratelimits.deleteMany({})` in MongoDB (see docs/backend.md, "Rate limiting").
+- Login, sign-up, Google login and forgot-password are rate limited (login: 5 tries per email per 15 minutes; forgot-password: 3 per email and 5 per hour per IP; register: 5 per hour per IP; limits per IP are 5 times higher unless `TRUST_PROXY=true`, because without a trusted proxy everyone shares one counter). After 5 wrong passwords an account is locked for up to 15 minutes, even for the right password. If you lock yourself out while testing, wait or run `db.ratelimits.deleteMany({})` in MongoDB (see docs/backend.md, "Rate limiting").
 - Co-working bookings made before 2026-12-15 were saved without their co-working fields; they show under Sports and can be cancelled or deleted (see docs/db.md).
 - Password reset has no email: the reset link is printed in the terminal running `npm run dev` (see "Forgot password" below).
 - Exercise has no booking.
