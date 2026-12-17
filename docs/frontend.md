@@ -25,7 +25,7 @@ Flow:
 2. If not logged in, render `<Login onLogin=...>` and nothing else.
 3. When logged in, `fetchUserReservations()` calls `GET /api/reservation` (the server knows who you are from the cookie) immediately and then **every 5 seconds**. `owned` becomes `reservations`, `received` becomes `invites` and `cancelled` becomes `cancelled`.
    A 401 answer (session expired) returns the user to the login screen.
-4. Navbar: Back button, title, **Invites (n)** and **Reservations (n)** (both plain orange text links, not buttons, no icons; the number after Invites counts invitations still waiting for an answer, the number after Reservations counts the bookings you host; Invites opens the Invitations page (`showInvites`, `invitations-page.tsx`), Reservations opens My Reservations), **Profile** (avatar and first name), role badge (Student / User), Logout (`POST /api/auth/logout`, then back to the login screen).
+4. Navbar: Back button, title, **Invites (n)** and **Reservations (n)** (both plain orange text links, not buttons, no icons; the number after Invites counts invitations still waiting for an answer, the number after Reservations counts the bookings you host; Invites opens the Invitations page (`showInvites`, `invitations-page.tsx`), Reservations opens My Reservations), **Profile** (avatar and first name), role badge (Student / User / Admin), Logout (`POST /api/auth/logout`, then back to the login screen).
 5. Content switch: Profile, or My Reservations, or the chosen category component, or the dashboard (three category cards + "How it works").
 6. `handleCancelReservation(id)` is called after the centered cancel dialog on the Reservations page, then calls `DELETE /api/reservation?id=<id>` and refreshes. No penalty is applied.
 

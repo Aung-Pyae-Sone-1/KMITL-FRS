@@ -19,7 +19,7 @@ type HubId = "hm" | "kllc";
 interface User {
   name: string;
   email: string;
-  role: "student" | "user";
+  role: "student" | "user" | "admin";
   id?: string;
   _id?: string;
 }
@@ -286,7 +286,7 @@ export function MembershipCategory({ user, onAddReservation }: MembershipCategor
                 setSelectedSpaceId(space.id);
                 setSelectedUnit(null);
               }}
-              className={`rounded-[2rem] p-7 border text-left transition-all ${
+              className={`rounded-4xl p-7 border text-left transition-all ${
                 isRestricted
                   ? "bg-gray-50 border-gray-200 cursor-not-allowed opacity-70"
                   : isSelected

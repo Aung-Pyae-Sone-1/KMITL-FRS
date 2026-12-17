@@ -1,6 +1,8 @@
 import { NextResponse } from "next/server";
 import jwt from "jsonwebtoken";
 import User from "@/models/User";
+import connectDB from "@/lib/mongodb";
+import { isAppRole, type AppUserRole } from "@/lib/user-role";
 
 /**
  * Server-side login helpers.
@@ -17,7 +19,7 @@ export type SessionUser = {
   id: string;
   email: string;
   name: string;
-  role: "student" | "user";
+  role: AppUserRole;
 };
 
 function getSecret(): string {
@@ -55,7 +57,7 @@ export function createSessionToken(user: {
       sub: String(user._id),
       email: user.email || "",
       name: user.name || "",
-      role: user.role === "student" ? "student" : "user",
+      role: isAppRole(user.role) ? user.role : "user",
     },
     getSecret(),
     { expiresIn: SESSION_MAX_AGE_SECONDS }
@@ -106,7 +108,7 @@ export function getSessionUser(req: Request): SessionUser | null {
       id: String(payload.sub),
       email: String(payload.email),
       name: String(payload.name || ""),
-      role: payload.role === "student" ? "student" : "user",
+      role: isAppRole(payload.role) ? payload.role : "user",
     };
   } catch {
     return null;
@@ -115,3 +117,42 @@ export function getSessionUser(req: Request): SessionUser | null {
 
 export const unauthorized = () =>
   NextResponse.json({ message: "Please log in." }, { status: 401 });
+
+export const forbidden = () =>
+  NextResponse.json({ message: "Admins only." }, { status: 403 });
+
+/**
+ * Gate for every admin route. Call it first:
+ *
+ *   const gate = await requireAdmin(req);
+ *   if (!gate.ok) return gate.response;
+ *   // gate.admin is the real admin account from the database
+ *
+ * The cookie only proves who the person is. The "role" inside it can be up to 7 days
+ * old, so here the role is read again from the database. If an admin is demoted or
+ * deleted, the old cookie stops working for admin routes immediately.
+ *   - no valid cookie                       -> 401
+ *   - account gone, not admin, or banned    -> 403
+ */
+export async function requireAdmin(
+  req: Request
+): Promise<
+  | { ok: true; admin: { id: string; email: string; name: string } }
+  | { ok: false; response: NextResponse }
+> {
+  const session = getSessionUser(req);
+  if (!session) return { ok: false, response: unauthorized() };
+
+  await connectDB();
+  const account = await User.findById(session.id)
+    .select("role banned email name")
+    .lean<{ _id: unknown; role?: string; banned?: boolean; email?: string; name?: string }>();
+
+  if (!account || account.role !== "admin" || account.banned) {
+    return { ok: false, response: forbidden() };
+  }
+  return {
+    ok: true,
+    admin: { id: String(account._id), email: account.email || "", name: account.name || "" },
+  };
+}

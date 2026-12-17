@@ -63,8 +63,8 @@ GOOGLE_CLIENT_ID=your-google-client-id.apps.googleusercontent.com
 NEXT_PUBLIC_GOOGLE_CLIENT_ID=your-google-client-id.apps.googleusercontent.com
 
 # Optional: stop creating new accounts once this many users exist (unset = no limit)
-# e.g. 37 = the 7 demo accounts + 30 more
-MAX_USERS=37
+# e.g. 38 = the 8 demo accounts (including the admin) + 30 more
+MAX_USERS=38
 
 # Optional: set to true ONLY if a proxy you control (Vercel, nginx...) sits in front of the app.
 # Leave it out when you run `npm run dev` on your own computer. See docs/backend.md, "Rate limiting".
@@ -86,7 +86,7 @@ It prints `✅ MongoDB connected` or the error. (Note: it also prints your conne
 ```bash
 npm run seed:demo
 ```
-This creates (or resets) 7 accounts: `student1@kmitl.ac.th` to `student6@kmitl.ac.th` (role **student**) and `visitor@example.com` (role **user**). **Each password is the part of the email before the @**: `student1`, `student2`, ... `student6`, and `visitor`. They are simple on purpose, for local use only. The script touches only those 7 emails, so it is safe to run again.
+This creates (or resets) 8 accounts: `student1@kmitl.ac.th` to `student6@kmitl.ac.th` (role **student**), `visitor@example.com` (role **user**) and `demoadmin@kmitl.ac.th` (role **admin**). **Each password is the part of the email before the @**: `student1`, `student2`, ... `student6`, `visitor` and `demoadmin`. They are simple on purpose, for local use only. The script touches only those 8 emails, so it is safe to run again. The admin account is the only way to get the admin role: nobody can sign up as admin. The admin email ends in `@kmitl.ac.th`, so the email rule alone would make it a student, but a stored `admin` role is kept at login.
 
 ### 7. Start the app
 ```bash
@@ -108,7 +108,7 @@ Open <http://localhost:3000>.
 | `npm run build` | Production build (also type-checks) |
 | `npm run start` | Serve the production build (run `build` first) |
 | `npm run lint` | Run ESLint |
-| `npm run seed:demo` | Create or reset the 7 demo accounts (password = text before the @) and give each the default profile picture if it has none |
+| `npm run seed:demo` | Create or reset the 8 demo accounts (6 students, 1 visitor, 1 admin) (password = text before the @) and give each the default profile picture if it has none |
 
 ### Forgot password (local, no email)
 1. On the login page click **Forgot Password?**, type the account's email, send.
@@ -131,7 +131,7 @@ Open <http://localhost:3000>.
 
 ## What the app does
 
-- **Accounts:** register / log in with email and password, or with Google. Role is decided by email domain: `@kmitl.ac.th` = **student**, anything else = **user**. The server keeps you logged in with an httpOnly `session` cookie (7 days). New accounts stop being created once `MAX_USERS` users exist (if set).
+- **Accounts:** register / log in with email and password, or with Google. Role is decided by email domain: `@kmitl.ac.th` = **student**, anything else = **user**. A third role, **admin**, exists only for the account created by `npm run seed:demo`; it cannot be obtained by signing up. The server keeps you logged in with an httpOnly `session` cookie (7 days). New accounts stop being created once `MAX_USERS` users exist (if set).
 - **Demo accounts:** 7 accounts created by `npm run seed:demo` (6 students and 1 visitor), enough to demo invitations and the decline rule.
 - **Demo accounts on the login page:** a plain green **Demo guide** link in the top right corner opens `/guide`.
 - **Guide page (`/guide`):** lists the 7 demo accounts and roles, each account's password (the text before the @ in its email), a warning about the sign-up limit (flooding protection), and what to try. The login page has a link to it at the top.

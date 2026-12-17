@@ -11,7 +11,7 @@ import { ProfilePage } from "./ui/profile_page";
 import { useNotify } from "./ui/notifications";
 import { InvitationsPage } from "./ui/invitations-page";
 
-type UserRole = "student" | "user";
+type UserRole = "student" | "user" | "admin";
 
 type CurrentUser = {
   _id?: string;
@@ -205,10 +205,12 @@ export default function Home() {
               className={`hidden sm:inline-block px-3 py-1.5 rounded-lg text-[11px] font-black border ${
                 currentUser?.role === "student"
                   ? "bg-green-50 text-green-700 border-green-200"
+                  : currentUser?.role === "admin"
+                  ? "bg-orange-50 text-orange-700 border-orange-200"
                   : "bg-gray-100 text-gray-600 border-gray-200"
               }`}
             >
-              {currentUser?.role === "student" ? "Student" : "User"}
+              {currentUser?.role === "student" ? "Student" : currentUser?.role === "admin" ? "Admin" : "User"}
             </span>
 
             {/* Logout Button */}

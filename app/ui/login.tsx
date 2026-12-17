@@ -43,7 +43,7 @@ declare global {
 }
 
 interface LoginProps {
-  onLogin: (user: { _id?: string; name: string; email: string; image?: string; role: "student" | "user" }) => void;
+  onLogin: (user: { _id?: string; name: string; email: string; image?: string; role: "student" | "user" | "admin" }) => void;
 }
 
 export function Login({ onLogin }: LoginProps) {

@@ -5,7 +5,7 @@ import { OAuth2Client } from "google-auth-library";
 
 import connectDB from "@/lib/mongodb";
 import User from "@/models/User";
-import { getRoleFromEmail } from "@/lib/user-role";
+import { getRoleFromEmail, resolveRole } from "@/lib/user-role";
 import { checkSignupAllowed, createSessionToken, setSessionCookie } from "@/lib/auth";
 import { LIMITS, getClientIp, hit, tooManyRequests } from "@/lib/rate-limit";
 
@@ -54,7 +54,7 @@ export async function POST(req: Request) {
 
     const email = payload.email.trim().toLowerCase();
     let user = await User.findOne({ email });
-    const role = getRoleFromEmail(email);
+    const role = user ? resolveRole(user.role, email) : getRoleFromEmail(email);
     if (!user) {
       const signup = await checkSignupAllowed();
       if (!signup.ok) {

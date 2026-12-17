@@ -3,7 +3,7 @@ import bcrypt from "bcrypt";
 
 import connectDB from "@/lib/mongodb";
 import User from "@/models/User";
-import { getRoleFromEmail } from "@/lib/user-role";
+import { resolveRole } from "@/lib/user-role";
 import { createSessionToken, setSessionCookie } from "@/lib/auth";
 import { LIMITS, getClientIp, hit, keyPart, refund, reset, tooManyRequests } from "@/lib/rate-limit";
 
@@ -45,7 +45,7 @@ export async function POST(req: Request) {
     // (the IP counter is NOT cleared, so logging into your own account cannot wipe it).
     await Promise.all([reset(emailKey), refund(ipKey)]);
 
-    const role = getRoleFromEmail(user.email);
+    const role = resolveRole(user.role, user.email);
     if (user.role !== role) {
       user.role = role;
       await user.save();

@@ -15,11 +15,12 @@ The backend is the set of **Next.js API routes** (`route.ts` files exporting `GE
 ## Helpers (`lib/`)
 - `mongodb.ts`: cached `connectDB()`.
 - `password-rules.ts`: `MIN_PASSWORD_LENGTH` (6), used by sign-up, reset and both password forms so they cannot disagree.
-- `user-role.ts`: `getRoleFromEmail(email)` returns `"student"` if the email ends with `@kmitl.ac.th`, else `"user"`.
+- `user-role.ts`: `getRoleFromEmail(email)` returns `"student"` if the email ends with `@kmitl.ac.th`, else `"user"` (it can never return `"admin"`). `resolveRole(storedRole, email)` is what login uses: an account already stored as `"admin"` stays admin, anyone else follows the email domain. `isAppRole(value)` checks that a value is one of `student | user | admin`.
 - `auth.ts`: the login system.
   - `createSessionToken(user)` signs a 7-day JWT `{sub (user id), email, name, role}`.
   - `setSessionCookie(res, token)` / `clearSessionCookie(res)`: cookie `session`, `httpOnly`, `sameSite=lax`, `secure` in production, path `/`, 7 days.
   - `getSessionUser(req)` reads and verifies the cookie and returns `{id, email, name, role}` or `null`. **Every protected route calls this first and answers 401 (`unauthorized()`) when it is null.**
+  - `requireAdmin(req)`: the gate for every admin route (`/api/admin/*`, added in the next steps). It reads the cookie, then **loads the user from the database again** and checks `role === "admin"` and not banned. The role inside the cookie is not trusted because it can be up to 7 days old. Returns `{ok:true, admin}` or `{ok:false, response}` (401 not logged in, 403 not an admin). Use: `const gate = await requireAdmin(req); if (!gate.ok) return gate.response;`
   - `checkSignupAllowed()` implements the `MAX_USERS` cap.
 
 ## Authentication
@@ -109,7 +110,7 @@ The per-IP numbers in this table are for `TRUST_PROXY=true`. Without it (the def
 | `/api/invitation/respond` | POST | `invitationId, response` | `response` must be `accepted` or `declined` (400). Only the **receiver** can respond (403). 410 if missing, expired (an overdue one is first marked `expired`), or its reservation is already cancelled. On `declined`, if "no" invitations (declined **or expired**, owner decision 2026-12-15; switch `EXPIRED_COUNTS_AS_NO` in `lib/invitations.ts`) are **more than half** of all invitations for that reservation, the reservation becomes `cancelled` (with `cancelledAt`) and every invitation still `pending` is set to `expired`. `GET /api/reservation` also hides pending invitations whose reservation is cancelled |
 
 ## Business rules (server side)
-- Role from email domain; only students book private co-working rooms.
+- Role from email domain; only students book private co-working rooms. The `admin` role is never given by sign-up, Google login or the profile update: only `npm run seed:demo` (or a direct database edit) creates an admin.
 - One active booking per sport, date and slot.
 - Only the host cancels a reservation or invites people to it; only the invitee answers an invitation.
 - Invitation expiry 1 hour, applied lazily by `expireOverdueInvitations()` (pending + `expiresAt` passed becomes `expired`, then the auto-cancel rule is checked for those bookings). More than 50% "no" (declined or expired) cancels the reservation.
@@ -119,7 +120,7 @@ The per-IP numbers in this table are for `TRUST_PROXY=true`. Without it (the def
 - Sign-up stops at `MAX_USERS` accounts when that variable is set.
 
 ## Scripts
-`scripts/seed-demo.js` (`npm run seed:demo`): upserts 7 demo users (`student1..6@kmitl.ac.th` as students, `visitor@example.com` as user). Each password is the part of the email before the @ (`student1`, ..., `visitor`), stored as a bcrypt hash. Touches only those emails. Gives each account `/default_profile.png` as its picture when it has none (an uploaded picture is kept). Local use only.
+`scripts/seed-demo.js` (`npm run seed:demo`): upserts 8 demo users (`student1..6@kmitl.ac.th` as students, `visitor@example.com` as user, `demoadmin@kmitl.ac.th` as admin). Each password is the part of the email before the @ (`student1`, ..., `visitor`, `demoadmin`), stored as a bcrypt hash. Touches only those emails (the admin account is always set back to role `admin`). The admin email ends in `@kmitl.ac.th`, so the email rule alone would make it a student, but `resolveRole` keeps the stored `admin` role. Gives each account `/default_profile.png` as its picture when it has none (an uploaded picture is kept). Local use only.
 
 ## Removed on 2026-12-15
 - NextAuth (`/api/auth/[...nextauth]`, `SessionProvider`, the `next-auth` package).
