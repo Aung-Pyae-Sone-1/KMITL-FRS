@@ -1,6 +1,6 @@
 # Backend
 
-The backend is the set of **Next.js API routes** (`route.ts` files exporting `GET`, `POST`, `PATCH`, `DELETE`). Each returns JSON. There is no separate server. Last updated: 2026-12-15 (server-side login, NextAuth removed, penalty removed, fixes after the database test, invitation expiry and the Invitations page data, cancelled reservations list).
+The backend is the set of **Next.js API routes** (`route.ts` files exporting `GET`, `POST`, `PATCH`, `DELETE`). Each returns JSON. There is no separate server.
 
 ## Environment variables
 | Variable | Used by | Required |
@@ -18,7 +18,7 @@ The backend is the set of **Next.js API routes** (`route.ts` files exporting `GE
 - `email-verification.ts`: prints the confirmation link for a `@kmitl.ac.th` sign-up; only a hash of the token is stored.
 - `types.ts`: the shapes the screens receive.
 - `user-role.ts`: `getRoleFromEmail(email)` returns `"student"` if the email ends with `@kmitl.ac.th`, else `"user"` (it can never return `"admin"`). `resolveRole(storedRole, email)` is what login uses: an account already stored as `"admin"` stays admin, anyone else follows the email domain, except that a student address not yet confirmed (`emailPending`) stays `"user"`. `isAppRole(value)` checks that a value is one of `student | user | admin`.
-- `ban.ts`: `isBanActive(user)` is the one definition of banned: `banned` is true and `bannedUntil` is empty or in the future. A timed ban therefore ends by itself; `clearExpiredBan` then tidies the fields when the account is next seen (best effort). `banMessage(user)` the login text, `MAX_BAN_DAYS` = 7.
+- `ban.ts`: `isBanActive(user)` is the one definition of banned: `banned` is true and `bannedUntil` is empty or in the future. A timed ban therefore ends by itself; `clearExpiredBan` then tidies the fields when the account is next seen (best effort). `banMessage(user)` is the login text, `MAX_BAN_DAYS` = 7.
 - `auth.ts`: the login system.
   - `createSessionToken(user)` signs a 7-day JWT `{sub (user id), email, name, role}`.
   - `setSessionCookie(res, token)` / `clearSessionCookie(res)`: cookie `session`, `httpOnly`, `sameSite=lax`, `secure` in production, path `/`, 7 days.
@@ -38,45 +38,19 @@ The backend is the set of **Next.js API routes** (`route.ts` files exporting `GE
 Notes: the cookie is httpOnly, so page JavaScript cannot read it. `sameSite=lax` means other websites cannot make the browser send it on cross-site POSTs. Emails are lower-cased and trimmed at login/registration and by the User schema. Login, register and Google login are rate limited (see [Rate limiting](#rate-limiting)).
 
 ## Rate limiting
-**The problem:** anyone can call `/api/login` as fast as they like and try thousands of passwords, or call `/api/register` in a loop to fill the database. Rate limiting means "after N tries in a time window, say no for a while".
+Counters are kept in MongoDB (collection `ratelimits`), so every server instance shares them. Each try is one atomic update, so parallel requests cannot slip past. Code and numbers: `lib/rate-limit.ts` (`LIMITS`).
 
-**Where the counters live, and why.** A counter must survive between requests. The simplest idea is a JavaScript variable (in-memory). That works with one server process, which is how you run locally. On a host like Vercel each request can run on a different short-lived instance, each with its own memory, so an attacker would get N tries per instance. We therefore keep counters in MongoDB, which every instance already shares. The options, honestly compared:
+| Key | Limit (with `TRUST_PROXY=true`) |
+|---|---|
+| Login, per IP / per email | 20 / 5 per 15 min |
+| Register, per IP | 5 per hour |
+| Google sign-in, per IP | 20 per 15 min |
+| Forgot password, per IP / per email | 5 / 3 per hour |
 
-| Option | Good | Bad |
-|---|---|---|
-| In-memory variable | Fastest, zero setup | Per instance, lost on restart; useless on serverless |
-| **MongoDB counter (chosen)** | No new service or secret; shared by all instances | One extra database round trip per protected request |
-| Redis / Upstash | Fastest shared counter, built for this | A new account, new secret and new moving part |
-
-**How it works** (`lib/rate-limit.ts`). Collection `ratelimits`, one document per key: `{key, count, expiresAt}`. Each attempt runs ONE atomic update: if the document is missing or its window has ended, start it at count 1 with `expiresAt = now + window`; otherwise add 1. Atomic matters: if we first read the count and then wrote it, 30 simultaneous requests could all read "4" and all be allowed. (We tested this: 30 parallel guesses gave exactly 5 allowed.) The TTL index lets MongoDB delete old documents, but it only runs about once a minute, so the "has the window ended?" test is done inside the update, not left to the TTL.
-
-**Keys and limits** (the table is `LIMITS` in `lib/rate-limit.ts`; windows are fixed, not sliding):
-| Route | Key | Limit |
-|---|---|---|
-| `/api/login` | `login:ip:<ip>` | 20 attempts per 15 min |
-| `/api/login` | `login:email:<sha256 of lower-cased email>` | 5 attempts per 15 min |
-| `/api/register` | `register:ip:<ip>` | 5 per hour |
-| `/auth/google` | `google:ip:<ip>` | 20 per 15 min |
-| `/api/forgot-password` | `forgot:ip:<ip>` | 5 per hour |
-| `/api/forgot-password` | `forgot:email:<sha256 of lower-cased email>` | 3 per hour |
-
-The per-IP numbers in this table are for `TRUST_PROXY=true`. Without it (the default) they are **5 times larger** (login 100, register 25, google 100, forgot 25) because everyone shares one counter, see the trade-offs below. Forgot-password counts every request, whether or not the email has an account, so a 429 reveals nothing about which emails exist.
-
-- Login counts every attempt before checking the password (so parallel guesses cannot slip through). A **successful** login deletes the email counter and gives the IP its hit back. The IP counter is deliberately not cleared, so an attacker cannot wipe it by logging into their own account in between.
-- The IP is checked first, so a blocked IP cannot make the database grow with new email counters. Emails are hashed so raw addresses are not stored in the counter collection.
-- Register counts every attempt, even invalid ones, so junk floods are throttled too.
-
-**What the caller sees:** HTTP **429**, header `Retry-After: <seconds>`, body `{"message":"Too many attempts. Please try again in about N minutes."}`. The login page shows `data.message` in a pop-up bar, so no frontend change was needed.
-
-**Fail-open choice.** If the limiter's own database call throws, we log `RATE_LIMIT_ERROR` and let the request through. If MongoDB is truly down, login fails anyway because the route needs the database, so "fail-closed" would add no protection there. It would only turn a small limiter-only fault into "nobody can log in". For a small demo, availability wins; the logged error tells you to look.
-
-**Trade-offs to know:**
-- **Lockout:** once an email has used its 5 tries, even the right password is refused until the window ends (up to 15 minutes). That is the price of per-account limiting: someone can lock a victim out of one account.
-- **Shared IPs:** many students on one campus network share an IP, so the per-IP limits (20 logins per 15 min) could trip for innocent users. Raise the limit if that happens.
-- **The IP header is only believed when you say so (`TRUST_PROXY=true`).** `x-forwarded-for` is just a header: a proxy you control (Vercel, nginx) overwrites it with the real address, but on a plain server the client writes it, so an attacker could send a new fake address with every request and get a fresh counter each time. So by default (`TRUST_PROXY` unset) we ignore the header and put **every client in one shared bucket named `shared`**. Nobody can dodge a shared counter. The cost is that one noisy client can use up the IP allowance of everybody, so the per-IP allowances are multiplied by 5 (`IP_FACTOR` in `lib/rate-limit.ts`); the per-email limits (the real protection of each account) are not affected. A Next.js route cannot read the raw network address, which is why we cannot simply use the real IP without a proxy.
-- Fixed windows allow a burst across a window boundary; acceptable here.
-
-**Changing the limits:** edit the numbers in `LIMITS` in `lib/rate-limit.ts` (`limit` = tries, `windowSec` = seconds) and restart. There are no environment variables. To reset a locked account while testing, delete its document: use MongoDB to run `db.ratelimits.deleteMany({})`, or wait for the window.
+- Without `TRUST_PROXY=true` the `x-forwarded-for` header is ignored (a client can fake it), everyone shares one IP counter, and the per-IP limits are 5 times higher.
+- A blocked request gets **429** with `Retry-After`. A successful login clears that email's counter.
+- After 5 wrong passwords an account is locked for up to 15 minutes, even for the right one. To reset while testing: `db.ratelimits.deleteMany({})`.
+- If the limiter itself fails, the request is let through and `RATE_LIMIT_ERROR` is logged.
 
 ## API reference
 "Login required" means a valid `session` cookie, otherwise **401** `{message:"Please log in."}`.
@@ -136,7 +110,7 @@ Where the deleted person would be named through their account, `GET /api/reserva
 | Route | Method | Body | Behaviour |
 |---|---|---|---|
 | `/api/invitation/send` | POST | `email, reservationId` | Not used by the screens any more (booking creates its own invitations). Sender is the logged-in user. The reservation must exist, be active, and be **hosted by the sender** (403). Receiver found by email (404). 409 if already invited. Creates a `pending` invitation expiring in 1 hour |
-| `/api/invitation/respond` | POST | `invitationId, response` | `response` must be `accepted` or `declined` (400). Only the **receiver** can respond (403). 410 if missing, expired (an overdue one is first marked `expired`), or its reservation is already cancelled. On `declined`, if "no" invitations (declined **or expired**, owner decision 2026-12-15; switch `EXPIRED_COUNTS_AS_NO` in `lib/invitations.ts`) are **more than half** of all invitations for that reservation, the reservation becomes `cancelled` (with `cancelledAt`) and every invitation still `pending` is set to `expired`. `GET /api/reservation` also hides pending invitations whose reservation is cancelled |
+| `/api/invitation/respond` | POST | `invitationId, response` | `response` must be `accepted` or `declined` (400). Only the **receiver** can respond (403). 410 if missing, expired (an overdue one is first marked `expired`), or its reservation is already cancelled. On `declined`, if "no" invitations (declined **or expired**, switch `EXPIRED_COUNTS_AS_NO` in `lib/invitations.ts`) are **more than half** of all invitations for that reservation, the reservation becomes `cancelled` (with `cancelledAt`) and every invitation still `pending` is set to `expired`. `GET /api/reservation` also hides pending invitations whose reservation is cancelled |
 
 ## Business rules (server side)
 - Role from email domain; only students book private co-working rooms. The `admin` role is never given by sign-up, Google login or the profile update: only `npm run seed:demo` (or a direct database edit) creates an admin.
@@ -152,14 +126,12 @@ Where the deleted person would be named through their account, `GET /api/reserva
 - Sign-up stops at `MAX_USERS` accounts when that variable is set.
 - A password sign-up with a `@kmitl.ac.th` address is `user` until the printed link is opened; login then answers with a `notice` and prints a fresh link. Google sign-in on such an account confirms it and removes the unproven password. Accounts that existed before are unaffected.
 
-## Removed on 2026-12-15
-- NextAuth (`/api/auth/[...nextauth]`, `SessionProvider`, the `next-auth` package).
-- `/api/reservation/[Id]` (duplicate cancel route that the UI never used).
-- The cancellation penalty.
-- The `localStorage["authToken"]` token.
-
 ## Known gaps (backend)
-Tracked in [plan.md](../plan.md): reset and confirmation links are printed in the terminal, not emailed (fine locally; needs real email before going public); avatars stored on local disk (`public/avatars`, git-ignored); inconsistent error shapes (`message` vs `error`); logout does not revoke a copied cookie; Google login never tested for real; a booking can stay active with too few players while no more than half said no.
+- Email links are printed in the terminal; a public site needs real email.
+- Pictures are stored on local disk (`public/avatars`).
+- Error replies use both `message` and `error`.
+- Logout does not revoke a copied cookie (a password reset does).
+- A booking can stay active with too few players while no more than half said no.
 
 ## Scripts
 - `scripts/seed-users.js` (`npm run seed:demo`): the 8 demo accounts.

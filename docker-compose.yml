@@ -1,0 +1,24 @@
+services:
+  app:
+    build: .
+    ports:
+      - "127.0.0.1:3000:3000"
+    environment:
+      MONGODB_URI: mongodb://mongo:27017/kmitl-frs
+      JWT_SECRET: ${JWT_SECRET:?create a .env file first}
+    volumes:
+      - avatars:/app/public/avatars
+    depends_on:
+      mongo:
+        condition: service_healthy
+  mongo:
+    image: mongo:7
+    volumes:
+      - mongo-data:/data/db
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping').ok"]
+      interval: 5s
+      retries: 20
+volumes:
+  mongo-data:
+  avatars:
