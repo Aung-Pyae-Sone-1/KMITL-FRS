@@ -144,7 +144,7 @@ Open <http://localhost:3000>.
 ## What the app does
 
 - **Accounts:** register / log in with email and password, or with Google. Role is decided by email domain: `@kmitl.ac.th` = **student**, anything else = **user**. A third role, **admin**, exists only for the account created by `npm run seed:demo`; it cannot be obtained by signing up. The server keeps you logged in with an httpOnly `session` cookie (7 days). New accounts stop being created once `MAX_USERS` users exist (if set).
-- **Admin:** an admin only manages the system (no booking, invitations or profile; the server refuses them) and lands on a dashboard with statistics for current bookings (today and later) and, separately, past ones, a user list (search, details, delete), a list of cancellations with their reasons and a log of admin actions. Accounts can be banned for 1 day to 1 week, or until the admin lifts the ban.
+- **Admin:** an admin only manages the system (no booking, invitations or profile; the server refuses them) and lands on a dashboard with statistics for current bookings (today and later) and, separately, a history of earlier ones, a user list (search, details, delete), a list of cancellations with their reasons and a log of admin actions. Accounts can be banned for 1 day to 1 week, or until the admin lifts the ban.
 - **Cancelling:** a reason is required. There is no penalty; only the admin sees how often people cancel.
 - **Demo accounts:** 8 accounts created by `npm run seed:demo` (6 students, 1 visitor, 1 admin), enough to demo invitations, the decline rule and the admin page.
 - **Demo accounts on the login page:** a plain green **Demo guide** link in the top right corner opens `/guide`.
@@ -191,7 +191,7 @@ KMITL-FRS/
 ├─ models/                     Mongoose schemas: User, Reservation, Invitation, AdminAction
 ├─ lib/                        mongodb.ts (connection), auth.ts (session cookie + who-is-calling), user-role.ts (role from email),
 │                              invitations.ts (1-hour expiry + auto-cancel rule), rate-limit.ts, password-rules.ts,
-│                              ban.ts (when a ban counts), admin-log.ts (admin logbook), booking-date.ts (current or past)
+│                              ban.ts (when a ban counts), admin-log.ts (admin logbook), booking-date.ts (current or history)
 ├─ scripts/                    seed-users.js (demo accounts), seed-bookings.js (demo bookings and cancellations), refresh-bookings.js (empty all but accounts)
 ├─ docs/                       frontend.md, backend.md, db.md
 ├─ public/                     Static files (and uploaded avatars)

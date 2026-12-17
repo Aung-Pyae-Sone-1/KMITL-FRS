@@ -51,7 +51,7 @@ export function AdminStats({ period }: { period: "current" | "past" }) {
       <div className="glass-panel flex flex-wrap items-center justify-between gap-4 rounded-[2.5rem] p-8">
         <div>
           <h1 className="flex items-center gap-3 text-3xl font-black tracking-tight text-gray-900">
-            <BarChart3 size={28} /> {past ? "Past bookings" : "Current bookings"}
+            <BarChart3 size={28} /> {past ? "Booking history" : "Current bookings"}
           </h1>
           <p className="mt-2 text-sm font-medium text-gray-500">
             {past ? "Bookings whose date has passed." : "Bookings dated today or later."}

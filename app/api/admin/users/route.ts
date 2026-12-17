@@ -8,7 +8,7 @@ import { isBanActive } from "@/lib/ban";
 import Invitation from "@/models/Invitation";
 import Reservation from "@/models/Reservation";
 import User from "@/models/User";
-import { todayInBangkok } from "@/lib/booking-date";
+import { currentBookings } from "@/lib/booking-date";
 import { logAdminAction } from "@/lib/admin-log";
 
 const fail = (message: string, status: number) => NextResponse.json({ message }, { status });
@@ -31,7 +31,7 @@ export async function GET(req: Request) {
       .limit(200)
       .lean<any[]>();
     const bookings = await Reservation.aggregate([
-      { $match: { status: { $ne: "cancelled" }, date: { $gte: todayInBangkok() }, hostEmail: { $in: users.map((u) => u.email) } } },
+      { $match: { ...currentBookings(), status: { $ne: "cancelled" }, hostEmail: { $in: users.map((u) => u.email) } } },
       { $group: { _id: "$hostEmail", total: { $sum: 1 } } },
     ]);
     const booked = new Map(bookings.map((b) => [b._id, b.total]));

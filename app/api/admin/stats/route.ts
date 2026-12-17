@@ -3,7 +3,7 @@ export const runtime = "nodejs";
 import { NextResponse } from "next/server";
 import { requireAdmin } from "@/lib/auth";
 import { activeBanFilter } from "@/lib/ban";
-import { todayInBangkok } from "@/lib/booking-date";
+import { currentBookings, pastBookings } from "@/lib/booking-date";
 import { expireOverdueInvitations } from "@/lib/invitations";
 import Reservation from "@/models/Reservation";
 import User from "@/models/User";
@@ -19,7 +19,6 @@ export async function GET(req: Request) {
 
     // ?period=past counts bookings dated before today; anything else counts today and later.
     const past = new URL(req.url).searchParams.get("period") === "past";
-    const today = todayInBangkok();
 
     // "Active" = not cancelled. Old bookings have no type: they are sports.
     const isCancelled = { $eq: ["$status", "cancelled"] };
@@ -30,7 +29,7 @@ export async function GET(req: Request) {
 
     const [[bookings], roles, banned] = await Promise.all([
       Reservation.aggregate([
-        { $match: { date: past ? { $lt: today } : { $gte: today } } },
+        { $match: past ? pastBookings() : currentBookings() },
         {
           $facet: {
             totals: [{ $group: { _id: null, ...count } }],

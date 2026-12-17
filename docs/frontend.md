@@ -10,13 +10,13 @@ Everything the user sees. Built with **Next.js 16 App Router**, **React 19**, **
 | `app/page.tsx` | **The whole app UI at URL `/`** (see below) |
 | `app/guide/page.tsx` | Public page at `/guide` (server component, no login needed): the 8 demo accounts with roles (admin included), what the admin can do, each account's password (the text before the @), a warning about the sign-up limit (`MAX_USERS`, shown as a number when set), role explanation and what to try. Linked from the top of the login screen |
 | `app/reset-password/[token]/page.tsx` | Page for `/reset-password/<token>`: new password + confirm, strength bar. Needs at least 6 characters (`MIN_PASSWORD_LENGTH` from `lib/password-rules.ts`). Posts `{token, password}` to `/api/reset-password`, then returns to the login page |
-| `app/ui/admin-page.tsx` | Admin area with five tabs: Statistics (today and later), Past (before today), Users, Cancellations, Activity |
-| `app/page.tsx` (admin) | An admin gets only the header (name, Admin badge, Logout) and `AdminPage`, opening on Statistics. No booking cards, Back, Invites, Reservations or Profile, and no reservation polling |
+| `app/ui/admin-page.tsx` | Admin area with five tabs: Current (today and later), History (before today), Users, Cancellations, Activity |
+| `app/page.tsx` (admin) | An admin gets only the header (name, Admin badge, Logout) and `AdminPage`, opening on Current. No booking cards, Back, Invites, Reservations or Profile, and no reservation polling |
 | `app/ui/admin-activity.tsx` | Activity tab: the admin logbook from `GET /api/admin/log` |
 | `app/ui/admin-cancellations.tsx` | Cancellations tab: search, total, users ordered by count, expandable reasons |
 | `app/ui/cancellation-list.tsx`, `admin-format.ts` | Shared list of reasons and date formatting |
 | `app/ui/admin-users.tsx` | Users tab: searchable account table with cancel counts, a Details panel, Ban (dialog: 1, 2, 3, 5 days, 1 week or until lifted), Lift ban, Change length and Delete (Delete asks for confirmation; no buttons on admin rows or yourself). Calls `/api/admin/users` and `/api/admin/users/ban` |
-| `app/ui/admin-stats.tsx` | Statistics tab: four number tiles and bar lists from `GET /api/admin/stats`, with a Refresh button |
+| `app/ui/admin-stats.tsx` | Current and History tabs: four number tiles and bar lists from `GET /api/admin/stats`, with a Refresh button |
 | `app/globals.css` | Tailwind import, dark-and-orange theme variables, `.glass-panel` and `.aurora-bg` helpers, and `!important` overrides that remap old blue/white Tailwind classes to the dark theme |
 
 All screens are **client components** (`"use client"`). The server work happens only in `app/api`.
