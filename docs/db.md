@@ -1,6 +1,6 @@
 # Database
 
-**MongoDB** accessed through **Mongoose 9**. Connection string comes from `MONGODB_URI` (`.env.local`). Last updated: 2026-12-15 (co-working fields, unique indexes, `cancelReason`, expired invitations, default demo avatars).
+**MongoDB** accessed through **Mongoose 9**. Connection string comes from `MONGODB_URI` (`.env.local`).
 
 ## Connection (`lib/mongodb.ts`)
 `connectDB()` connects once and caches the connection on `global.mongoose` so hot reloads and many requests reuse one connection. Every API route calls `await connectDB()` first. If `MONGODB_URI` is missing the module throws at import time.
@@ -25,11 +25,11 @@ Mongoose runs in **strict mode** (default): any field not in a schema is silentl
 | `gender` | `male | female | other | prefer-not-to-say`, default `prefer-not-to-say` | |
 | `createdAt`, `updatedAt` | Date | automatic |
 
-Added for account safety: `passwordChangedAt` (Date; logins made before it stop working), `emailPending` (Boolean; a student address not yet confirmed), `verifyTokenHash` and `verifyTokenExpiry` (`select: false`; removed once confirmed).
+Account safety and password reset fields:
 
-Password reset fields (added 2026-12-15): `resetTokenHash` (String, SHA-256 of the reset token) and `resetTokenExpiry` (Date). Both are `select: false`, so normal queries never load or return them. They are removed when the password is reset.
-
-> Removed 2026-12-15: `cancellation_count`, `last_cancellation_date`, `ban_until` (cancellation penalty). Old documents may still contain them in MongoDB; they are ignored.
+- `passwordChangedAt`: logins made before this time stop working.
+- `emailPending`: a student address that is not confirmed yet.
+- `verifyTokenHash`, `verifyTokenExpiry`, `resetTokenHash`, `resetTokenExpiry`: only hashes of the link tokens are stored. All are `select: false` and removed after use.
 
 ### `reservations` (`models/Reservation.ts`)
 One collection holds both kinds of booking. `type` tells them apart.
@@ -55,13 +55,13 @@ One collection holds both kinds of booking. `type` tells them apart.
 | `cancelledBy` | ObjectId → User | Who cancelled, taken from the login (host cancellations only) |
 | `createdAt`, `updatedAt` | Date | automatic |
 
-**Unique indexes (double-booking protection, updated 2026-12-15).** Both are *partial*: they only look at documents that are `status: "active"`, so a cancelled booking frees its slot.
+**Unique indexes (double-booking protection).** Both are *partial*: they only look at documents that are `status: "active"`, so a cancelled booking frees its slot.
 - `uniq_active_sports_slot`: `sport + date + timeSlot`, only for `type: "sports"`.
 - `uniq_active_coworking_unit_slot`: `hub + spaceId + unitNumber + date + timeSlot`, only for `type: "coworking"`.
 
 If two people click at the same moment, MongoDB lets one in and rejects the other with duplicate-key error `11000`; the routes turn that into HTTP 409. Mongoose creates the indexes automatically the first time the model is used. **If the collection already holds two active bookings for the same slot, MongoDB cannot build the index** (an error is logged); cancel or delete one of them and restart.
 
-**Old data.** Co-working bookings saved before 2026-12-15 lost their co-working fields (the schema used to drop them). They have no `type`, so they appear under Sports in My Reservations and are not covered by the new indexes. No migration was written: cancel them, or delete them in MongoDB. Old fields `canteen`, `totalSeats`, `reservations`, `time` are no longer written.
+**Old data.** Bookings made before the `type` field existed count as sports.
 
 ### `invitations` (`models/Invitation.ts`)
 | Field | Type | Notes |
@@ -103,7 +103,7 @@ Reservation --(hostEmail / hostName text)--> User     (no ObjectId reference)
 ## Rules enforced in code (not by the database)
 - One active reservation per `sport + date + timeSlot` (sports) or per co-working unit + date + slot: checked in the POST routes **and** guaranteed by the unique indexes above.
 - Cancelling a reservation deletes its invitations.
-- More than 50% declined invitations cancel the reservation; invitations still `pending` then become `expired` (and are hidden from invitees). Declined and expired invitations both count toward the 50%.
+- More than 50% "no" (declined or expired) cancels the reservation; invitations still `pending` then become `expired` (and are hidden from invitees).
 
 ## Changing the schema
 Edit the file in `models/`, then update this document. There are no migrations; existing documents keep old fields until rewritten.

@@ -1,6 +1,6 @@
 # Frontend
 
-Everything the user sees. Built with **Next.js 16 App Router**, **React 19**, **TypeScript**, **Tailwind CSS 4** and **lucide-react** icons. Last updated: 2026-12-15 (pop-up bar, in-app date picker, Invitations page, cancelled reservations, HM/KLLC tabs).
+Everything the user sees. Built with **Next.js 16 App Router**, **React 19**, **TypeScript**, **Tailwind CSS 4** and **lucide-react** icons.
 
 ## Pages and layout
 
@@ -12,7 +12,6 @@ Everything the user sees. Built with **Next.js 16 App Router**, **React 19**, **
 | `app/guide/page.tsx` | Public page at `/guide` (server component, no login needed): the 8 demo accounts with roles (admin included), what the admin can do, each account's password (the text before the @), a warning about the sign-up limit (`MAX_USERS`, shown as a number when set), role explanation and what to try. Linked from the top of the login screen |
 | `app/reset-password/[token]/page.tsx` | Page for `/reset-password/<token>`: new password + confirm, strength bar. Needs at least 6 characters (`MIN_PASSWORD_LENGTH` from `lib/password-rules.ts`). Posts `{token, password}` to `/api/reset-password`, then returns to the login page |
 | `app/ui/admin-page.tsx` | Admin area with five tabs: Current (today and later), History (before today), Users, Cancellations, Activity |
-| `app/page.tsx` (admin) | An admin gets only the header (name, Admin badge, Logout) and `AdminPage`, opening on Current. No booking cards, Back, Invites, Reservations or Profile, and no reservation polling |
 | `app/ui/admin-activity.tsx` | Activity tab: the admin logbook from `GET /api/admin/log` |
 | `app/ui/admin-cancellations.tsx` | Cancellations tab: search, total, users ordered by count, expandable reasons |
 | `app/ui/cancellation-list.tsx`, `admin-format.ts` | Shared list of reasons and date formatting |
@@ -44,7 +43,7 @@ Flow:
 |---|---|---|---|
 | `login.tsx` → `Login` | `onLogin(user)` | Plain green "Demo guide" text link (monospace font) to `/guide` in the top right corner, sign in / sign up toggle, forgot-password view (explains the reset link is printed in the server terminal), password strength bar and a "at least 6 characters" hint (sign-up is blocked in the form below that length, and again by the server), show/hide password, Google's own rendered sign-in button (when `NEXT_PUBLIC_GOOGLE_CLIENT_ID` is set). The login cookie is set by the server; the page stores nothing | `POST /api/login`, `POST /api/register`, `POST /auth/google`, `POST /api/forgot-password` |
 | `sport.tsx` → `SportsCategory` | `user, onAddReservation` | A white cross at the top right of the booking card closes it (there is no "Back to Sports" button). Choose sport (football, volleyball, badminton, table tennis), date (today or later), hourly slot 06:00 to 19:00, add invitee emails. Blocks submit until host + invitees ≥ the sport's minimum. Sends the booking with the invitee emails; the server creates the invitations. A pop-up lists addresses that have no account | `POST /api/reservation` |
-| `date-picker.tsx` → `DatePicker`, `todayKey()` | `value` (YYYY-MM-DD), `onChange`, `className` | In-app month-grid calendar used by the sports and co-working forms instead of the native date input (which did not work in Romulus's browser). Days before today are disabled; Previous/Next month; closes on pick, outside click or Escape; its open state lives inside the component so the 15 s polling re-render does not close it. Value stays a `YYYY-MM-DD` string | none |
+| `date-picker.tsx` → `DatePicker`, `todayKey()` | `value` (YYYY-MM-DD), `onChange`, `className` | In-app month-grid calendar used by the sports and co-working forms instead of the native date input. Days before today are disabled; Previous/Next month; closes on pick, outside click or Escape; its open state lives inside the component so the 15 s polling re-render does not close it. Value stays a `YYYY-MM-DD` string | none |
 | `coworkspace.tsx` → `MembershipCategory` | `user, onAddReservation` | Two tabs at the top switch between the HM and KLLC hubs (HM is open first, no back button), then choose space, unit number, date, hourly slot. Hard-coded list of 6 spaces (must match the server list in `app/api/coworkspace/coworkspace.ts`). Units already booked for the chosen space, date and time are crossed out. Private rooms refused in the browser for non-students | `GET` and `POST /api/coworkspace` |
 | `exercise.tsx` → `ExerciseCategory` | none (the navbar Back button returns to the dashboard) | Static gym and pool information (hours, fees). No booking | none |
 | `reservation_summary.tsx` → `ReservationSummary` | `reservations, cancelledReservations, onBack, onCancelReservation` | Stats, reservations split by `type` into Sports and Co-Working (co-working cards show hub, facility and unit), host cards with each invitee's status (pending / accepted / declined / expired), a **Cancelled Reservations** section below the active ones (last 20 bookings you hosted that were cancelled, marked "Cancelled by you" with your reason, "Failed: too many invitees declined" or "Removed by admin", with each invitee's answer when known), a centered "Cancel this booking?" dialog (requires a reason; Keep booking / Yes, cancel; Esc or a click outside closes it). Accepted invitations appear as cards marked "Invite from ..." with no cancel button | none |
@@ -58,9 +57,9 @@ Data flows down through props; events flow up through callback props (`onAddRese
 - Tailwind utility classes on elements. Class names such as `bg-blue-50` or `text-[#0070f3]` are **re-coloured by `globals.css`** to the dark/orange palette, so what you see is not what the class name says.
 - Theme variables in `:root`: background `#000`, foreground `#f6f2ec`, accent `#ff8a1f`.
 
-## Known gaps (frontend)
+## Pop-up messages
+Success and error messages appear as a bar at the top of the screen (`app/ui/notifications.tsx`): `const notify = useNotify(); notify("Saved", "success")`. It disappears after 4 s (errors 6 s). The app uses no browser `alert()` or `confirm()`.
 
+## Known gaps (frontend)
 - Some `fetch` results are not checked.
 - No automated tests of the screens.
-- Pop-up messages (login, sign-up and reset errors, bookings, cancelling, profile changes) appear as a **pop-up bar** at the top centre of the screen (`app/ui/notifications.tsx`: `NotificationProvider` wraps the app in `app/layout.tsx`; components call `const notify = useNotify(); notify("Saved", "success")`, types `success`, `error`, `info`). A bar disappears after 4 s (errors 6 s) or when dismissed with the X; at most 4 show at once.
-- No browser pop-ups are left: cancelling uses the centered cancel dialog.
