@@ -10,7 +10,7 @@ const AVATAR_DIR = path.join(process.cwd(), "public", "avatars");
 
 export async function POST(req: NextRequest) {
   try {
-    const session = getSessionUser(req);
+    const session = await getSessionUser(req);
     if (!session) return unauthorized();
 
     await connectDB();

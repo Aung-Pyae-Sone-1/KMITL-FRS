@@ -17,7 +17,7 @@ const SPORT_RULES: Record<string, { minParticipants: number }> = {
 
 export async function GET(req: Request) {
   try {
-    const session = getSessionUser(req);
+    const session = await getSessionUser(req);
     if (!session) return unauthorized();
 
     await connectDB();
@@ -151,7 +151,7 @@ export async function GET(req: Request) {
 
 export async function POST(req: Request) {
   try {
-    const session = getSessionUser(req);
+    const session = await getSessionUser(req);
     if (!session) return unauthorized();
 
     await connectDB();
@@ -242,7 +242,7 @@ export async function POST(req: Request) {
 // --- ADDED DELETE METHOD ---
 export async function DELETE(req: Request) {
   try {
-    const session = getSessionUser(req);
+    const session = await getSessionUser(req);
     if (!session) return unauthorized();
 
     await connectDB();

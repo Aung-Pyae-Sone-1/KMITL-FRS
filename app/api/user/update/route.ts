@@ -8,7 +8,7 @@ const EDITABLE_FIELDS = ["name", "dob", "address", "phoneNumber", "gender"] as c
 
 export async function PATCH(req: Request) {
   try {
-    const session = getSessionUser(req);
+    const session = await getSessionUser(req);
     if (!session) return unauthorized();
 
     await connectDB();

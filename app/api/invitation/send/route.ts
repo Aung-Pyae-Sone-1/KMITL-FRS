@@ -7,7 +7,7 @@ import { getSessionUser, unauthorized } from "@/lib/auth";
 
 export async function POST(req: Request) {
   try {
-    const session = getSessionUser(req);
+    const session = await getSessionUser(req);
     if (!session) return unauthorized();
 
     await connectDB();

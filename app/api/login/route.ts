@@ -45,6 +45,11 @@ export async function POST(req: Request) {
     // (the IP counter is NOT cleared, so logging into your own account cannot wipe it).
     await Promise.all([reset(emailKey), refund(ipKey)]);
 
+    // Checked only AFTER the password matched, so a stranger cannot find out which emails are banned.
+    if (user.banned) {
+      return NextResponse.json({ message: "This account has been banned." }, { status: 403 });
+    }
+
     const role = resolveRole(user.role, user.email);
     if (user.role !== role) {
       user.role = role;

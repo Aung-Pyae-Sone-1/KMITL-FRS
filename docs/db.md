@@ -15,8 +15,8 @@ Mongoose runs in **strict mode** (default): any field not in a schema is silentl
 | `name` | String | |
 | `email` | String, unique, lower-cased and trimmed by the schema | Login identity. The session token carries the user id and email |
 | `role` | `"student"`, `"user"` or `"admin"`, default `"user"` | `student`/`user` is set from the email domain by `lib/user-role.ts` (`@kmitl.ac.th` → student) and refreshed at login. `admin` is only created by `npm run seed:demo` and is never overwritten by that refresh |
-| `banned` | Boolean, default `false` | Set by an admin (the ban feature comes in a later step). A banned account keeps all its data |
-| `bannedAt` | Date | When the ban was set |
+| `banned` | Boolean, default `false` | Set and cleared by an admin (`POST /api/admin/users/ban`). A banned account cannot log in or use its session, and keeps all its data |
+| `bannedAt` | Date | When the ban was set; removed on unban |
 | `password` | String | **bcrypt hash**. Absent for Google-only accounts |
 | `image` | String | Google picture URL, `/avatars/<file>` path, or `/default_profile.png`. `npm run seed:demo` sets the default picture on every demo account that has none (uploaded pictures are kept) |
 | `dob` | Date | |

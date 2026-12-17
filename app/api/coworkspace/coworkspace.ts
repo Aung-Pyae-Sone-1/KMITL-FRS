@@ -43,7 +43,7 @@ function parsePayload(body: unknown): CreateCoworkingPayload {
 
 export async function createCoworkingReservation(req: Request) {
   try {
-    const session = getSessionUser(req);
+    const session = await getSessionUser(req);
     if (!session) return unauthorized();
 
     await connectDB();
@@ -133,7 +133,7 @@ export async function createCoworkingReservation(req: Request) {
 
 export async function getCoworkingReservations(req: Request) {
   try {
-    if (!getSessionUser(req)) return unauthorized();
+    if (!(await getSessionUser(req))) return unauthorized();
 
     await connectDB();
     const { searchParams } = new URL(req.url);

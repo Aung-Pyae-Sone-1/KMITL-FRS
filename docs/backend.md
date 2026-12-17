@@ -19,8 +19,8 @@ The backend is the set of **Next.js API routes** (`route.ts` files exporting `GE
 - `auth.ts`: the login system.
   - `createSessionToken(user)` signs a 7-day JWT `{sub (user id), email, name, role}`.
   - `setSessionCookie(res, token)` / `clearSessionCookie(res)`: cookie `session`, `httpOnly`, `sameSite=lax`, `secure` in production, path `/`, 7 days.
-  - `getSessionUser(req)` reads and verifies the cookie and returns `{id, email, name, role}` or `null`. **Every protected route calls this first and answers 401 (`unauthorized()`) when it is null.**
-  - `requireAdmin(req)`: the gate for every admin route (`/api/admin/*`, added in the next steps). It reads the cookie, then **loads the user from the database again** and checks `role === "admin"` and not banned. The role inside the cookie is not trusted because it can be up to 7 days old. Returns `{ok:true, admin}` or `{ok:false, response}` (401 not logged in, 403 not an admin). Use: `const gate = await requireAdmin(req); if (!gate.ok) return gate.response;`
+  - `await getSessionUser(req)` (async) verifies the cookie, then **loads the account from the database** and returns `{id, email, name, role}` or `null` (no or bad cookie, account deleted, or `banned`). The values, role included, come from the database, so a ban or role change takes effect on the next request although the cookie lasts 7 days. Cost: one small query per protected request. **Every protected route calls this first and answers 401 (`unauthorized()`) when it is null.**
+  - `requireAdmin(req)`: the gate for every admin route (`/api/admin/*`). Uses `getSessionUser`: 401 when it is null (including a banned admin), 403 when the role is not `admin`. Returns `{ok:true, admin}` or `{ok:false, response}`. Use: `const gate = await requireAdmin(req); if (!gate.ok) return gate.response;`
   - `checkSignupAllowed()` implements the `MAX_USERS` cap.
 
 ## Authentication
@@ -81,14 +81,20 @@ The per-IP numbers in this table are for `TRUST_PROXY=true`. Without it (the def
 | Route | Method | Login | Body / query | Behaviour | Responses |
 |---|---|---|---|---|---|
 | `/api/register` | POST | no | `name, email, password, confirmPassword` | Required fields; password at least 6 characters (`MIN_PASSWORD_LENGTH` in `lib/password-rules.ts`, the same rule as reset); passwords must match; email unique; `MAX_USERS` cap; bcrypt hash (cost 10); role from email; sets cookie | 201 `{user}`; 400 (also too-short password); 403 sign-up full; 429 too many; 500 |
-| `/api/login` | POST | no | `email, password` | `bcrypt.compare`; same error for unknown email, Google-only account and wrong password; refreshes role; sets cookie | 200 `{user}`; 400; 401 "Invalid email or password"; 429 too many; 500 |
-| `/auth/google` | POST | no | `credential` | Verify Google token, find or create user, set cookie. Path has no `/api` | 200 `{user}`; 400; 401; 403 sign-up full; 429 too many; 500 |
+| `/api/login` | POST | no | `email, password` | `bcrypt.compare`; same error for unknown email, Google-only account and wrong password; a banned account gets no cookie (checked only after the password matched); refreshes role; sets cookie | 200 `{user}`; 400; 401 "Invalid email or password"; 403 "This account has been banned."; 429 too many; 500 |
+| `/auth/google` | POST | no | `credential` | Verify Google token, find or create user, set cookie (not for a banned account). Path has no `/api` | 200 `{user}`; 400; 401; 403 sign-up full or account banned; 429 too many; 500 |
 | `/api/auth/me` | GET | yes | | Current user without password | 200 `{user}`; 401 |
 | `/api/auth/logout` | POST | no | | Clears the cookie | 200 |
 | `/api/forgot-password` | POST | no | `email` | Step 1 of password reset. If the email exists: makes a random token, stores only its SHA-256 hash + a 15-minute expiry on the user, and **prints the link `<origin>/reset-password/<token>` in the server terminal** (no email service). The reply is identical whether or not the email exists | 200 generic message; 400 no email; 429 too many (limits above); 500 |
 | `/api/reset-password` | POST | no | `token, password` | Step 2. Hashes the token, finds a user with that hash and an unexpired expiry, sets the new bcrypt password and removes the token in one atomic update (single use). Password must be ≥ 6 characters (`lib/password-rules.ts`). Existing session cookies are not revoked | 200; 400 bad/expired token or short password; 500 |
 | `/api/user/update` | PATCH | yes | any of `name, dob, address, phoneNumber, gender` | Updates **the logged-in user** only, and only those fields. Returns the user without password | 200 `{user}`; 404; 500 |
 | `/api/user/upload-avatar` | POST (multipart) | yes | `avatar` file | For the logged-in user. jpeg/png/webp/gif ≤ 5 MB; writes `public/avatars/<email>_<time>.<ext>`; removes the old file; saves URL. Returns user without password | 200 `{user}`; 400; 404; 500 |
+
+### Admin (admin only: 401 not logged in, 403 not an admin)
+| Route | Method | Body | Behaviour | Responses |
+|---|---|---|---|---|
+| `/api/admin/users/ban` | POST | `userId, banned` | `banned:true` sets `banned` and `bannedAt` (banning again keeps the first date); `false` clears both. Admin accounts, yourself included, cannot be banned. Never touches the password | 200 `{message, user:{_id,name,email,banned,bannedAt}}`; 400 bad `userId` or `banned` not a boolean; 403 target is an admin; 404; 500 |
+| `/api/admin/stats` | GET | | Booking counts: totals, per sport, per co-working space, per time slot, cancel reasons, and account counts. "Active" = not cancelled, past dates included. Runs `expireOverdueInvitations()` first. Numbers only, no names or emails | 200; 500 |
 
 ### Sports reservations: `/api/reservation` (login required)
 | Method | Input | Behaviour |
@@ -111,10 +117,11 @@ The per-IP numbers in this table are for `TRUST_PROXY=true`. Without it (the def
 
 ## Business rules (server side)
 - Role from email domain; only students book private co-working rooms. The `admin` role is never given by sign-up, Google login or the profile update: only `npm run seed:demo` (or a direct database edit) creates an admin.
+- A banned account cannot log in and its existing sessions stop working at once. Its data and bookings are kept (bookings are not cancelled, and others can still invite it). Unbanning restores access. Admins cannot be banned.
 - One active booking per sport, date and slot.
 - Only the host cancels a reservation or invites people to it; only the invitee answers an invitation.
 - Invitation expiry 1 hour, applied lazily by `expireOverdueInvitations()` (pending + `expiresAt` passed becomes `expired`, then the auto-cancel rule is checked for those bookings). More than 50% "no" (declined or expired) cancels the reservation.
-- Cancellation: soft delete, frees the slot, **no penalty or ban**.
+- Cancellation: soft delete, frees the slot, **no penalty, and no automatic ban**.
 - Minimum participants per sport (Football 6, Volleyball 6, Badminton 4, Table Tennis 2) is enforced by the server in `POST /api/reservation`, and also checked in the browser (`sport.tsx`) for a faster message.
 - Double booking: the same sport, date and slot (or the same co-working unit, date and slot) cannot be active twice; the database's partial unique indexes back up the check (409).
 - Sign-up stops at `MAX_USERS` accounts when that variable is set.

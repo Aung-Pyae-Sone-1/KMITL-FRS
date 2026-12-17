@@ -8,7 +8,7 @@ import { isAppRole, type AppUserRole } from "@/lib/user-role";
  * Server-side login helpers.
  *
  * The login routes put a signed JWT in an httpOnly cookie called "session".
- * Every protected API route calls getSessionUser(req) (or requireUser) to find
+ * Every protected API route calls `await getSessionUser(req)` to find
  * out who is calling. Never read the caller's identity from the request body.
  */
 
@@ -97,22 +97,41 @@ function readCookie(req: Request, name: string): string | null {
   return null;
 }
 
-/** Returns the logged-in user from the session cookie, or null. */
-export function getSessionUser(req: Request): SessionUser | null {
+/**
+ * Returns the logged-in user, or null (not logged in, account deleted, or banned).
+ *
+ * The cookie lasts 7 days and cannot be taken back once it is in someone's browser. So after
+ * checking its signature we also look the account up in the database: that way a ban (or a
+ * deleted account) takes effect on the person's very next request, not up to 7 days later.
+ * The price is one small database query per request.
+ */
+export async function getSessionUser(req: Request): Promise<SessionUser | null> {
   const token = readCookie(req, SESSION_COOKIE);
   if (!token) return null;
+
+  let userId: string;
   try {
     const payload = jwt.verify(token, getSecret()) as jwt.JwtPayload;
-    if (!payload.sub || !payload.email) return null;
-    return {
-      id: String(payload.sub),
-      email: String(payload.email),
-      name: String(payload.name || ""),
-      role: isAppRole(payload.role) ? payload.role : "user",
-    };
+    if (!payload.sub) return null;
+    userId = String(payload.sub);
   } catch {
-    return null;
+    return null; // forged, damaged or expired cookie
   }
+
+  // Outside the try on purpose: a database problem should be an error, not a silent logout.
+  await connectDB();
+  const account = await User.findById(userId)
+    .select("role banned email name")
+    .lean<{ role?: string; banned?: boolean; email?: string; name?: string }>();
+  if (!account || account.banned) return null;
+
+  return {
+    id: userId,
+    email: account.email || "",
+    name: account.name || "",
+    // The role comes from the database too, so it is never out of date.
+    role: isAppRole(account.role) ? account.role : "user",
+  };
 }
 
 export const unauthorized = () =>
@@ -128,11 +147,10 @@ export const forbidden = () =>
  *   if (!gate.ok) return gate.response;
  *   // gate.admin is the real admin account from the database
  *
- * The cookie only proves who the person is. The "role" inside it can be up to 7 days
- * old, so here the role is read again from the database. If an admin is demoted or
- * deleted, the old cookie stops working for admin routes immediately.
- *   - no valid cookie                       -> 401
- *   - account gone, not admin, or banned    -> 403
+ * getSessionUser already reads the account fresh from the database, so a demoted,
+ * banned or deleted admin loses access at once.
+ *   - no valid cookie, account gone or banned  -> 401
+ *   - logged in but not an admin               -> 403
  */
 export async function requireAdmin(
   req: Request
@@ -140,19 +158,8 @@ export async function requireAdmin(
   | { ok: true; admin: { id: string; email: string; name: string } }
   | { ok: false; response: NextResponse }
 > {
-  const session = getSessionUser(req);
-  if (!session) return { ok: false, response: unauthorized() };
-
-  await connectDB();
-  const account = await User.findById(session.id)
-    .select("role banned email name")
-    .lean<{ _id: unknown; role?: string; banned?: boolean; email?: string; name?: string }>();
-
-  if (!account || account.role !== "admin" || account.banned) {
-    return { ok: false, response: forbidden() };
-  }
-  return {
-    ok: true,
-    admin: { id: String(account._id), email: account.email || "", name: account.name || "" },
-  };
+  const user = await getSessionUser(req);
+  if (!user) return { ok: false, response: unauthorized() };
+  if (user.role !== "admin") return { ok: false, response: forbidden() };
+  return { ok: true, admin: { id: user.id, email: user.email, name: user.name } };
 }

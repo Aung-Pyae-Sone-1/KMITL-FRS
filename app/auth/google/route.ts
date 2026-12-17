@@ -54,6 +54,10 @@ export async function POST(req: Request) {
 
     const email = payload.email.trim().toLowerCase();
     let user = await User.findOne({ email });
+    // A banned account stays banned: no cookie, and nothing about it is changed.
+    if (user?.banned) {
+      return NextResponse.json({ message: "This account has been banned." }, { status: 403 });
+    }
     const role = user ? resolveRole(user.role, email) : getRoleFromEmail(email);
     if (!user) {
       const signup = await checkSignupAllowed();
