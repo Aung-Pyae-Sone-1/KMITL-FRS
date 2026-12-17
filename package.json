@@ -18,8 +18,8 @@
     "google-auth-library": "^10.6.1",
     "jsonwebtoken": "^9.0.3",
     "lucide-react": "^0.562.0",
-    "mongoose": "^9.1.5",
-    "next": "16.1.1",
+    "mongoose": "^9.13.6",
+    "next": "16.5.3",
     "react": "19.2.3",
     "react-dom": "19.2.3"
   },
@@ -30,7 +30,7 @@
     "@types/react": "^19",
     "@types/react-dom": "^19",
     "eslint": "^9",
-    "eslint-config-next": "16.1.1",
+    "eslint-config-next": "16.5.3",
     "tailwindcss": "^4",
     "typescript": "^5"
   }
