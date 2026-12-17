@@ -16,7 +16,8 @@ Everything the user sees. Built with **Next.js 16 App Router**, **React 19**, **
 | `app/ui/admin-cancellations.tsx` | Cancellations tab: search, total, users ordered by count, expandable reasons |
 | `app/ui/cancellation-list.tsx`, `admin-format.ts` | Shared list of reasons and date formatting |
 | `app/ui/admin-users.tsx` | Users tab: searchable account table with cancel counts, a Details panel, Ban (dialog: 1, 2, 3, 5 days, 1 week or until lifted), Lift ban, Change length and Delete (Delete asks for confirmation; no buttons on admin rows or yourself). Calls `/api/admin/users` and `/api/admin/users/ban` |
-| `app/ui/admin-stats.tsx` | Current and History tabs: four number tiles and bar lists from `GET /api/admin/stats`, with a Refresh button |
+| `app/ui/admin-stats.tsx` | Current and History tabs, dashboard style: time range, auto refresh (off, 10s, 30s), small number cards, a dot timeline, cancel reasons and logs |
+| `app/ui/admin-dots.tsx`, `admin-log-panel.tsx` | Booking timeline (days across, hours down, one dot per booking: green = active or completed, red with a cross = cancelled; hover shows place, category, host and cancel reason; chips filter by sport or co-working; click filters the logs; crowded cells show +N) and the log stream with a Filter drop-down (sort by time or category, show one category, reset), search, expandable lines and Load more. No chart library |
 | `app/globals.css` | Tailwind import, dark-and-orange theme variables, `.glass-panel` and `.aurora-bg` helpers, and `!important` overrides that remap old blue/white Tailwind classes to the dark theme |
 
 All screens are **client components** (`"use client"`). The server work happens only in `app/api`.

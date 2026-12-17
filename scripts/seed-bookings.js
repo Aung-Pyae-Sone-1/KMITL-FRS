@@ -109,7 +109,7 @@ async function main() {
   let skipped = 0;
 
   async function add(host, fields, players = [], answers = "") {
-    const createdAt = ago(10);
+    const createdAt = ago(7 + (written.length % 7) + written.length / 48); // spread out, before any cancellation
     const doc = {
       _id: new mongoose.Types.ObjectId(),
       hostName: user(host).name,
