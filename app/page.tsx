@@ -148,7 +148,7 @@ export default function Home() {
         <nav className="glass-panel sticky top-0 z-50 border-b border-gray-100">
           <div className="max-w-6xl mx-auto px-3 sm:px-6 py-4 flex justify-between items-center gap-2">
             <h1 className="text-base sm:text-xl font-black text-gray-900 tracking-tight">
-              KMITL<span className="text-[#0070f3]"> Reserve</span>
+              KMITL<span className="text-[#0070f3]"> FRS</span>
             </h1>
             <div className="flex items-center gap-2 sm:gap-3 min-w-0">
               <span className="truncate text-xs font-bold text-gray-700">{currentUser.name}</span>
@@ -189,10 +189,10 @@ export default function Home() {
               </button>
             )}
             
-            <h1 className={`text-base sm:text-xl font-black text-gray-900 tracking-tight transition-all duration-300 ${
+            <h1 className={`whitespace-nowrap text-base sm:text-xl font-black text-gray-900 tracking-tight transition-all duration-300 ${
               (activeCategory || showSummary || showProfile || showInvites) ? 'opacity-0 md:opacity-100 md:ml-24' : 'ml-0'
             }`}>
-              KMITL<span className="text-[#0070f3] hidden min-[420px]:inline"> Reserve</span>
+              KMITL<span className="text-[#0070f3]"> FRS</span>
             </h1>
           </div>
 
@@ -277,7 +277,8 @@ export default function Home() {
           /* DASHBOARD VIEW (Only shows if none of the above are active) */
           <div className="max-w-6xl mx-auto py-12 px-6">
             <header className="glass-panel mb-12 rounded-[2.5rem] p-10 text-center">
-              <h1 className="text-3xl font-bold text-gray-900 mb-2">KMITL Facility Reservation System</h1>
+              <h1 className="text-3xl font-bold text-gray-900 mb-2">KMITL FRS</h1>
+              <p className="text-gray-500 font-medium">Facility Reservation System</p>
               <p className="text-gray-500 font-medium">King Mongkut&apos;s Institute of Technology Ladkrabang</p>
               <div className="mt-4 inline-block bg-gray-50 px-4 py-1.5 rounded-full border border-gray-100 text-xs text-gray-400">
                 Logged in as: <span className="text-blue-600 font-semibold">{currentUser?.email}</span>

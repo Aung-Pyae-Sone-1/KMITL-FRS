@@ -6,7 +6,8 @@ Everything the user sees. Built with **Next.js 16 App Router**, **React 19**, **
 
 | File | Role |
 |---|---|
-| `app/layout.tsx` | Root HTML shell. Loads Geist fonts, sets the page title ("KMITL Reservation System") and wraps everything in `NotificationProvider` (the pop-up bar, `app/ui/notifications.tsx`) |
+| `app/icon.svg`, `apple-icon.png`, `favicon.ico` | The app icon (calendar with a tick) for the browser tab and home screen |
+| `app/layout.tsx` | Root HTML shell. Loads Geist fonts, sets the page title ("KMITL FRS") and wraps everything in `NotificationProvider` (the pop-up bar, `app/ui/notifications.tsx`) |
 | `app/page.tsx` | **The whole app UI at URL `/`** (see below) |
 | `app/guide/page.tsx` | Public page at `/guide` (server component, no login needed): the 8 demo accounts with roles (admin included), what the admin can do, each account's password (the text before the @), a warning about the sign-up limit (`MAX_USERS`, shown as a number when set), role explanation and what to try. Linked from the top of the login screen |
 | `app/reset-password/[token]/page.tsx` | Page for `/reset-password/<token>`: new password + confirm, strength bar. Needs at least 6 characters (`MIN_PASSWORD_LENGTH` from `lib/password-rules.ts`). Posts `{token, password}` to `/api/reset-password`, then returns to the login page |

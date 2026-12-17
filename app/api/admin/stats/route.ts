@@ -2,7 +2,6 @@ export const runtime = "nodejs";
 
 import { NextResponse } from "next/server";
 import { requireAdmin } from "@/lib/auth";
-import { activeBanFilter } from "@/lib/ban";
 import { addDays, bookingRange } from "@/lib/booking-date";
 import { expireOverdueInvitations } from "@/lib/invitations";
 import Reservation from "@/models/Reservation";
@@ -33,8 +32,7 @@ export async function GET(req: Request) {
       cancelled: { $sum: { $cond: [isCancelled, 1, 0] } },
     };
 
-    const [[bookings], roles, banned] = await Promise.all([
-      Reservation.aggregate([
+    const [bookings] = await Reservation.aggregate([
         { $match: scope.filter },
         {
           $facet: {
@@ -53,9 +51,6 @@ export async function GET(req: Request) {
             ],
           },
         },
-      ]),
-      User.aggregate([{ $group: { _id: "$role", total: { $sum: 1 } } }]),
-      User.countDocuments(activeBanFilter()),
     ]);
 
     type Group = { _id: string | null; active: number; cancelled: number };
@@ -78,7 +73,6 @@ export async function GET(req: Request) {
     const cancelled: number = bookings.totals[0]?.cancelled ?? 0;
     const reason = (key: string | null) =>
       bookings.cancelReasons.find((r: { _id: string | null }) => r._id === key)?.total ?? 0;
-    const role = (key: string) => roles.find((r) => r._id === key)?.total ?? 0;
 
     const hosts = await User.find({ email: { $in: bookings.dots.map((b: any) => b.hostEmail).filter(Boolean) } })
       .select("name email")
@@ -107,13 +101,6 @@ export async function GET(req: Request) {
         why: why(b),
       })),
       cancelReasons: { host: reason("host"), declined: reason("declined"), admin: reason("admin"), unknown: reason(null) },
-      accounts: {
-        total: roles.reduce((sum, r) => sum + r.total, 0),
-        students: role("student"),
-        users: role("user"),
-        admins: role("admin"),
-        banned,
-      },
     });
   } catch (error) {
     console.error("ADMIN_STATS_ERROR:", error);

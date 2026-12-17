@@ -252,7 +252,7 @@ export function Login({ onLogin }: LoginProps) {
           <div className="inline-flex items-center justify-center w-20 h-20 bg-white rounded-full mb-4 shadow-lg">
             <GraduationCap className="w-12 h-12 text-blue-600" />
           </div>
-          <h1 className="text-white text-3xl font-bold mb-2">KMITL</h1>
+          <h1 className="text-white text-3xl font-bold mb-2">KMITL <span className="text-orange-500">FRS</span></h1>
           <p className="text-blue-50/90 font-medium text-lg">Facility Reservation System</p>
         </div>
 

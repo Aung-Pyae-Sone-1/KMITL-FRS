@@ -4,7 +4,7 @@ import Link from "next/link";
 export const dynamic = "force-dynamic";
 
 export const metadata = {
-  title: "Guide | KMITL Reservation System",
+  title: "Guide | KMITL FRS",
 };
 
 const demoUsers = [
@@ -33,7 +33,7 @@ export default function GuidePage() {
         <header className="glass-panel rounded-2xl p-8">
           <h1 className="text-3xl font-bold">Guide: try the demo</h1>
           <p className="mt-2 text-sm" style={muted}>
-            KMITL Facility Reservation System. This page explains how to log in with the demo accounts and what to try.
+            KMITL FRS (Facility Reservation System). This page explains how to log in with the demo accounts and what to try.
           </p>
         </header>
 

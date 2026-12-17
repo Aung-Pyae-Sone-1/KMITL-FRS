@@ -10,7 +10,6 @@ type Stats = {
   series: { date: string; active: number; cancelled: number }[];
   dots: Dot[];
   cancelReasons: { host: number; declined: number; admin: number; unknown: number };
-  accounts: { total: number; students: number; users: number; admins: number; banned: number };
 };
 
 const RANGES = {
@@ -19,6 +18,7 @@ const RANGES = {
 };
 
 const select = "rounded-xl border border-gray-200 bg-white px-3 py-2 text-xs font-bold text-gray-700";
+const REASON_BAR = "#D97757"; // terracotta orange: bars of "Why bookings were cancelled"
 
 // The Current and History tabs, laid out like a Grafana dashboard. The server checks for admin
 // (requireAdmin) on every request, so this page just shows whatever the server allows.
@@ -106,18 +106,10 @@ export function AdminStats({ period }: { period: "current" | "past" }) {
 
       {stats && (
         <>
-          <div className={`grid grid-cols-2 gap-3 ${past ? "md:grid-cols-3" : "md:grid-cols-4"}`}>
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
             <Panel label="Total bookings" value={stats.totals.all} color="#f3f4f6" />
             <Panel label={kept} value={stats.totals.active} color={COLOR.active} />
             <Panel label="Cancelled" value={stats.totals.cancelled} color={COLOR.cancelled} note={`${share}% of total`} />
-            {!past && (
-              <Panel
-                label="Accounts"
-                value={stats.accounts.total}
-                color="#9ca3af"
-                note={`${stats.accounts.students} student, ${stats.accounts.users} user, ${stats.accounts.admins} admin, ${stats.accounts.banned} banned`}
-              />
-            )}
           </div>
 
           <DotTimeline
@@ -142,7 +134,7 @@ export function AdminStats({ period }: { period: "current" | "past" }) {
                       <span className="text-gray-900">{name}</span>
                       <span className="text-gray-500">{n} ({Math.round((n / stats.totals.cancelled) * 100)}%)</span>
                     </div>
-                    <div className="h-2 rounded-r" style={{ width: `${(n / stats.totals.cancelled) * 100}%`, background: COLOR.cancelled }} aria-hidden="true" />
+                    <div className="h-2 rounded-r" style={{ width: `${(n / stats.totals.cancelled) * 100}%`, background: REASON_BAR }} aria-hidden="true" />
                   </li>
                 ))}
               </ul>

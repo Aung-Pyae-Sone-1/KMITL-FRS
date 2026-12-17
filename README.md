@@ -1,4 +1,4 @@
-# KMITL-FRS: KMITL Facility Reservation System
+# KMITL FRS (Facility Reservation System)
 
 A full-stack web app where KMITL students and visitors reserve **sports courts**, **co-working spaces**, and see **gym / pool information**. One Next.js project holds the screens (React) and the server (API routes), backed by MongoDB.
 
@@ -176,6 +176,7 @@ KMITL-FRS/
 ├─ app/
 │  ├─ page.tsx                 App shell: login gate, navbar, dashboard, view switching
 │  ├─ layout.tsx, globals.css
+│  ├─ icon.svg, apple-icon.png, favicon.ico   the app icon
 │  ├─ ui/                      React components: login, sport, coworkspace, exercise,
 │  │                           admin-page with its tabs (admin-stats, admin-users,
 │  │                           admin-cancellations, admin-activity), admin-format, cancellation-list,
