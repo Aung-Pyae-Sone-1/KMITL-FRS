@@ -96,6 +96,8 @@ npm run seed:bookings
 
 It writes past and upcoming bookings plus cancellations with reasons for the demo students. Running it again replaces only the rows it created (marked `demo: true`); bookings made in the app are left alone.
 
+**Start from an empty booking book.** `npm run refresh:bookings` deletes **all** bookings, invitations and the admin activity log (not just demo rows) and keeps the accounts. It asks you to type `yes`; there is no undo.
+
 ### 7. Start the app
 ```bash
 npm run dev
@@ -117,6 +119,8 @@ Open <http://localhost:3000>.
 | `npm run start` | Serve the production build (run `build` first) |
 | `npm run lint` | Run ESLint |
 | `npm run seed:demo` | Create or reset the 8 demo accounts (6 students, 1 visitor, 1 admin) (password = text before the @) and give each the default profile picture if it has none |
+| `npm run seed:bookings` | Demo bookings and cancellations with reasons (`-- --remove` takes them out) |
+| `npm run refresh:bookings` | Empty everything except accounts and login limit counters (asks first; `-- --yes` skips the question) |
 
 ### Forgot password (local, no email)
 1. On the login page click **Forgot Password?**, type the account's email, send.
@@ -188,7 +192,7 @@ KMITL-FRS/
 ├─ lib/                        mongodb.ts (connection), auth.ts (session cookie + who-is-calling), user-role.ts (role from email),
 │                              invitations.ts (1-hour expiry + auto-cancel rule), rate-limit.ts, password-rules.ts,
 │                              ban.ts (when a ban counts), admin-log.ts (admin logbook)
-├─ scripts/                    seed-users.js (demo accounts), seed-bookings.js (demo bookings and cancellations)
+├─ scripts/                    seed-users.js (demo accounts), seed-bookings.js (demo bookings and cancellations), refresh-bookings.js (empty all but accounts)
 ├─ docs/                       frontend.md, backend.md, db.md
 ├─ public/                     Static files (and uploaded avatars)
 ├─ plan.md, progress.md        Shared plan and change log for everyone working here

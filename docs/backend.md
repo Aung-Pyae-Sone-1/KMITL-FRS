@@ -158,4 +158,5 @@ Tracked in [plan.md](../plan.md): reset links are printed in the terminal, not e
 
 ## Scripts
 - `scripts/seed-users.js` (`npm run seed:demo`): the 8 demo accounts.
+- `scripts/refresh-bookings.js` (`npm run refresh:bookings`): empties every collection except `users` and `ratelimits` (login throttling), after a typed `yes` (or `-- --yes`). Indexes and accounts are untouched. No undo.
 - `scripts/seed-bookings.js` (`npm run seed:bookings`): demo bookings, invitations and cancellations with reasons for those accounts. Marked `demoSeed: true`; `-- --remove` deletes only the marked rows. Stops if the demo accounts are missing.

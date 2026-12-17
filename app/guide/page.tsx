@@ -60,7 +60,7 @@ export default function GuidePage() {
         <section className="glass-panel rounded-2xl p-6">
           <h2 className="text-lg font-bold">Demo accounts</h2>
           <p className="mt-1 text-sm" style={muted}>
-            These accounts are for testing (created by <code>npm run seed:demo</code>). Run <code>npm run seed:bookings</code> to fill the app with demo bookings. Each password is the first part of its email, the text before the @.
+            These accounts are for testing (created by <code>npm run seed:demo</code>). Run <code>npm run seed:bookings</code> to fill the app with demo bookings, or <code>npm run refresh:bookings</code> to empty them all and keep the accounts. Each password is the first part of its email, the text before the @.
           </p>
 
           <div className="mt-4 overflow-x-auto">
