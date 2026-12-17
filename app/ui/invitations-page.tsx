@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { Check, X, Timer, Calendar, Clock, Mail } from "lucide-react";
 import { useNotify } from "./notifications";
+import type { Invite } from "@/lib/types";
 
 // The Invitations page (header link "Invites"). Three groups, in this order:
 // pending (can answer), accepted, declined. An invite nobody answered in time is
@@ -15,7 +16,7 @@ type CardProps = {
   respond: (invitationId: string, response: "accepted" | "declined") => void;
 };
 
-const overdue = (i: any, now: number) => i.status === "pending" && new Date(i.expiresAt).getTime() <= now;
+const overdue = (i: Invite, now: number) => i.status === "pending" && new Date(i.expiresAt).getTime() <= now;
 
 function timeLeft(expiresAt: string, now: number) {
   const diff = Math.max(0, new Date(expiresAt).getTime() - now);
@@ -24,7 +25,7 @@ function timeLeft(expiresAt: string, now: number) {
   return `${m}m ${String(s).padStart(2, "0")}s left`;
 }
 
-export function InvitationsPage({ invites, onChanged }: { invites: any[]; onChanged: () => void }) {
+export function InvitationsPage({ invites, onChanged }: { invites: Invite[]; onChanged: () => void }) {
   const notify = useNotify();
   const [now, setNow] = useState(() => Date.now());
   const [busyId, setBusyId] = useState<string | null>(null);
@@ -35,7 +36,7 @@ export function InvitationsPage({ invites, onChanged }: { invites: any[]; onChan
     return () => clearInterval(t);
   }, []);
 
-  const isOverdue = (i: any) => overdue(i, now);
+  const isOverdue = (i: Invite) => overdue(i, now);
   const pending = invites.filter((i) => i.status === "pending" && !isOverdue(i));
   const accepted = invites.filter((i) => i.status === "accepted");
   const declined = invites.filter((i) => i.status === "declined" || i.status === "expired" || isOverdue(i));
@@ -76,8 +77,8 @@ export function InvitationsPage({ invites, onChanged }: { invites: any[]; onChan
   );
 }
 
-function Card({ inv, kind, now, busyId, respond }: CardProps & { inv: any; kind: Kind }) {
-  const id = inv.invitationId as string;
+function Card({ inv, kind, now, busyId, respond }: CardProps & { inv: Invite; kind: Kind }) {
+  const id = inv.invitationId;
   const busy = busyId === id;
   const expired = kind === "declined" && (inv.status === "expired" || overdue(inv, now));
   const bookingCancelled = inv.reservationStatus === "cancelled";
@@ -96,7 +97,7 @@ function Card({ inv, kind, now, busyId, respond }: CardProps & { inv: any; kind:
           </p>
           <div className="flex flex-wrap gap-x-5 gap-y-1 text-xs font-bold text-gray-500">
             <span className="flex items-center gap-1.5"><Calendar size={15} className="text-orange-500" /> {inv.date}</span>
-            <span className="flex items-center gap-1.5"><Clock size={15} className="text-orange-500" /> {inv.timeSlot || inv.time}</span>
+            <span className="flex items-center gap-1.5"><Clock size={15} className="text-orange-500" /> {inv.timeSlot}</span>
             {kind === "pending" && (
               <span className="flex items-center gap-1.5 text-orange-500"><Timer size={15} /> {timeLeft(inv.expiresAt, now)}</span>
             )}
@@ -125,7 +126,7 @@ function Card({ inv, kind, now, busyId, respond }: CardProps & { inv: any; kind:
   );
 }
 
-function Section({ title, hint, items, kind, ...cardProps }: CardProps & { title: string; hint: string; items: any[]; kind: Kind }) {
+function Section({ title, hint, items, kind, ...cardProps }: CardProps & { title: string; hint: string; items: Invite[]; kind: Kind }) {
   return (
   <section className="space-y-3">
     <div className="ml-1 flex items-baseline gap-3">

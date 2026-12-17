@@ -2,17 +2,26 @@
 
 import { useEffect, useState } from "react";
 import { 
-  Calendar, Clock, Users, MapPin, Coffee, 
-  Dumbbell, Trophy, Trash2, AlertCircle, ChevronLeft, XCircle 
+  Calendar, Clock, Users, Coffee, 
+  Trophy, Trash2, AlertCircle, XCircle 
 } from "lucide-react";
+import type { Booking } from "@/lib/types";
 
-export function ReservationSummary({ user, reservations, cancelledReservations = [], onBack, onCancelReservation, refreshData }: any) {
+export function ReservationSummary({ reservations, cancelledReservations, onBack, onCancelReservation }: {
+  reservations: Booking[]; // my own upcoming bookings, and the invitations I accepted
+  cancelledReservations: Booking[];
+  onBack: () => void;
+  onCancelReservation: (id: string, reason: string) => void;
+}) {
   const [cancellingId, setCancellingId] = useState<string | null>(null);
   const [reason, setReason] = useState("");
   const reasonOk = reason.trim().length >= 3;
 
-  // Each time the dialog opens or closes, start with an empty box.
-  useEffect(() => setReason(""), [cancellingId]);
+  // The dialog always opens with an empty box.
+  const openCancel = (id: string) => {
+    setReason("");
+    setCancellingId(id);
+  };
 
   const handleCancel = (id: string) => {
     if (!reasonOk) return;
@@ -29,20 +38,12 @@ export function ReservationSummary({ user, reservations, cancelledReservations =
   }, [cancellingId]);
 
   const cancellingRes = cancellingId
-    ? reservations.find((r: any) => (r._id || r.id) === cancellingId)
+    ? reservations.find((r) => r._id === cancellingId)
     : null;
 
   // Co-working bookings carry type "coworking" (they also have sport "Co-Working", so test type first).
-  const coworkingReservations = reservations.filter((r: any) => r.type === "coworking");
-  const sportsReservations = reservations.filter((r: any) => r.type !== "coworking");
-
-  const StatBox = ({ label, count }: { label: string; count: number }) => (
-    <div className="bg-white/10 backdrop-blur-md rounded-xl p-4 border border-white/20">
-      <p className="text-xs font-bold text-blue-100 uppercase tracking-wider mb-1">{label}</p>
-      <p className="text-3xl font-black text-white">{count}</p>
-    </div>
-  );
-
+  const coworkingReservations = reservations.filter((r) => r.type === "coworking");
+  const sportsReservations = reservations.filter((r) => r.type !== "coworking");
 
   return (
     <div className="aurora-bg min-h-screen pb-20">
@@ -73,31 +74,28 @@ export function ReservationSummary({ user, reservations, cancelledReservations =
             {/* Sports Section */}
             {sportsReservations.length > 0 && (
               <ReservationSection title="Sports Facilities" icon={<Trophy />}>
-                {sportsReservations.map((res: any) => (
+                {sportsReservations.map((res) => (
                   <ReservationCard 
-                    key={res._id || res.id} 
+                    key={res._id} 
                     res={res}
                     title={res.sport} 
                     date={res.date} 
-                    time={res.timeSlot || res.time}
-                    isCancelling={cancellingId === (res._id || res.id)}
-                    onCancelClick={() => setCancellingId(res._id || res.id)}
-                    onConfirmCancel={() => handleCancel(res._id || res.id)}
-                    onAbortCancel={() => setCancellingId(null)}
+                    time={res.timeSlot}
+                    isCancelling={cancellingId === (res._id)}
+                    onCancelClick={() => openCancel(res._id)}
                     extra={
                         <>
                         <div className="mt-2 flex gap-4 text-xs font-bold text-gray-400">
                              {res.role === 'host' && (
-                               <div className="flex items-center gap-1"><Users size={14}/> {1 + (res.invitationDetails || []).filter((i: any) => i.status === 'accepted').length} confirmed (min {res.minParticipants})</div>
+                               <div className="flex items-center gap-1"><Users size={14}/> {1 + (res.invitationDetails || []).filter((i) => i.status === 'accepted').length} confirmed (min {res.minParticipants})</div>
                              )}
-                             {res.court && <div className="flex items-center gap-1"><MapPin size={14}/> Court {res.court}</div>}
                         </div>
                         {/* Host Only: Participant status list */}
                         {res.role === 'host' && res.invitationDetails && (
                             <div className="mt-4 flex flex-col gap-2 pt-4 border-t border-gray-50">
                                 <p className="text-[10px] font-black text-gray-400 uppercase tracking-widest">Invited Participants</p>
                                 <div className="flex flex-wrap gap-2">
-                                  {res.invitationDetails.map((inv: any, i: number) => (
+                                  {res.invitationDetails.map((inv, i) => (
                                       <div key={i} className="px-3 py-1 bg-gray-50 rounded-lg text-[10px] font-bold border border-gray-100 flex items-center gap-2">
                                           <span className="text-gray-600">{inv.email}</span>
                                           <span className={`uppercase text-[9px] ${
@@ -121,17 +119,15 @@ export function ReservationSummary({ user, reservations, cancelledReservations =
             {/* Co-Working Section */}
             {coworkingReservations.length > 0 && (
               <ReservationSection title="Co-Working Spaces" icon={<Coffee />}>
-                {coworkingReservations.map((res: any) => (
+                {coworkingReservations.map((res) => (
                   <ReservationCard 
-                    key={res._id || res.id} 
+                    key={res._id} 
                     res={res}
                     title={res.facility || "Co-Working"} 
                     date={res.date} 
-                    time={res.timeSlot || res.time}
-                    isCancelling={cancellingId === (res._id || res.id)}
-                    onCancelClick={() => setCancellingId(res._id || res.id)}
-                    onConfirmCancel={() => handleCancel(res._id || res.id)}
-                    onAbortCancel={() => setCancellingId(null)}
+                    time={res.timeSlot}
+                    isCancelling={cancellingId === (res._id)}
+                    onCancelClick={() => openCancel(res._id)}
                   />
                 ))}
               </ReservationSection>
@@ -144,8 +140,8 @@ export function ReservationSummary({ user, reservations, cancelledReservations =
         {cancelledReservations.length > 0 && (
           <div className="mt-12">
             <ReservationSection title="Cancelled Reservations" icon={<XCircle />}>
-              {cancelledReservations.map((res: any) => (
-                <CancelledCard key={res._id || res.id} res={res} />
+              {cancelledReservations.map((res) => (
+                <CancelledCard key={res._id} res={res} />
               ))}
             </ReservationSection>
           </div>
@@ -171,7 +167,7 @@ export function ReservationSummary({ user, reservations, cancelledReservations =
             <h3 id="cancel-dialog-title" className="text-xl font-black text-gray-900">Cancel this booking?</h3>
             {cancellingRes && (
               <p className="mt-2 text-sm font-bold text-gray-500">
-                {cancellingRes.sport || cancellingRes.facility || "Booking"} · {cancellingRes.date} · {cancellingRes.timeSlot || cancellingRes.time}
+                {cancellingRes.sport || cancellingRes.facility || "Booking"} · {cancellingRes.date} · {cancellingRes.timeSlot}
               </p>
             )}
             <p className="mt-2 text-xs font-bold text-gray-400">This cannot be undone.</p>
@@ -214,7 +210,16 @@ export function ReservationSummary({ user, reservations, cancelledReservations =
   );
 }
 
-function CancelledCard({ res }: any) {
+function StatBox({ label, count }: { label: string; count: number }) {
+  return (
+    <div className="bg-white/10 backdrop-blur-md rounded-xl p-4 border border-white/20">
+      <p className="text-xs font-bold text-blue-100 uppercase tracking-wider mb-1">{label}</p>
+      <p className="text-3xl font-black text-white">{count}</p>
+    </div>
+  );
+}
+
+function CancelledCard({ res }: { res: Booking }) {
     const reasonText =
       res.cancelReason === "declined"
         ? "Failed: too many invitees declined or did not answer in time"
@@ -238,7 +243,7 @@ function CancelledCard({ res }: any) {
                     <h3 className="mt-2 text-lg font-black text-gray-900">{title}</h3>
                     <div className="mt-1 flex flex-wrap gap-x-4 gap-y-1 text-xs font-bold text-gray-400">
                         <span className="flex items-center gap-1"><Calendar size={14} /> {res.date}</span>
-                        <span className="flex items-center gap-1"><Clock size={14} /> {res.timeSlot || res.time}</span>
+                        <span className="flex items-center gap-1"><Clock size={14} /> {res.timeSlot}</span>
                     </div>
                     <p className="mt-2 text-xs font-bold text-gray-500">{reasonText}{when ? ` · ${when}` : ""}</p>
                     {res.cancelReason === "host" && <p className="mt-1 break-words text-xs font-medium text-gray-500">Your reason: {res.cancelNote || "No reason recorded"}</p>}
@@ -246,7 +251,7 @@ function CancelledCard({ res }: any) {
             </div>
             {res.invitationDetails && res.invitationDetails.length > 0 && (
                 <div className="mt-4 flex flex-wrap gap-2 pt-4 border-t border-gray-50">
-                    {res.invitationDetails.map((inv: any, i: number) => (
+                    {res.invitationDetails.map((inv, i) => (
                         <div key={i} className="px-3 py-1 bg-gray-50 rounded-lg text-[10px] font-bold border border-gray-100 flex items-center gap-2">
                             <span className="text-gray-600">{inv.email}</span>
                             <span className={`uppercase text-[9px] ${
@@ -263,7 +268,7 @@ function CancelledCard({ res }: any) {
     );
 }
 
-function ReservationSection({ title, icon, children }: any) {
+function ReservationSection({ title, icon, children }: { title: string; icon: React.ReactNode; children: React.ReactNode }) {
     return (
         <div className="space-y-6">
             <div className="flex items-center gap-3 ml-2">
@@ -277,10 +282,16 @@ function ReservationSection({ title, icon, children }: any) {
     );
 }
 
-function ReservationCard({ res, title, date, time, extra, isCancelling, onCancelClick, onConfirmCancel, onAbortCancel }: any) {
+function ReservationCard({ res, title, date, time, extra, isCancelling, onCancelClick }: {
+    res: Booking;
+    title: string;
+    date: string;
+    time: string;
+    extra?: React.ReactNode;
+    isCancelling: boolean;
+    onCancelClick: () => void;
+}) {
     const isHost = res.role === 'host';
-    const ONE_HOUR = 60 * 60 * 1000;
-    const participantCount = Array.isArray(res.participants) ? res.participants.length : res.participants;
     const reservationType = res.type === "coworking" ? "Co-Working" : (res.sport ? "Sports" : "General");
     const details = [
       { label: "Type", value: reservationType },
@@ -292,27 +303,17 @@ function ReservationCard({ res, title, date, time, extra, isCancelling, onCancel
       ...(res.hub ? [{ label: "Hub", value: res.hub }] : []),
       ...(res.facility ? [{ label: "Facility", value: res.facility }] : []),
       ...(res.unit ? [{ label: "Unit", value: res.unit }] : []),
-      ...(participantCount ? [{ label: "Participants", value: String(participantCount) }] : []),
       ...(res.minParticipants ? [{ label: "Min Required", value: String(res.minParticipants) }] : []),
-      ...(res.court ? [{ label: "Court", value: String(res.court) }] : []),
     ];
 
-    const isExpiredCancelled =
-    res.status === "cancelled" &&
-    res.cancelledAt &&
-    Date.now() - new Date(res.cancelledAt).getTime() > ONE_HOUR;
-
-    if (isExpiredCancelled) return null;
-
     return (
-        <div className={`bg-white rounded-[2rem] p-6 border transition-all ${isCancelling ? 'border-red-200 ring-2 ring-red-50' : 'border-gray-100 shadow-sm'} ${res.status === 'cancelled' ? 'opacity-40 grayscale pointer-events-none'
-  : ''}`}>
+        <div className={`bg-white rounded-[2rem] p-6 border transition-all ${isCancelling ? 'border-red-200 ring-2 ring-red-50' : 'border-gray-100 shadow-sm'}`}>
             <div className="flex flex-col md:flex-row justify-between items-start gap-4">
                 <div className="flex-1 space-y-2.5">
                     <div className="flex items-center gap-3">
                         <h3 className="text-xl font-black text-gray-900">{title}</h3>
                         <span className={`px-3 py-1 rounded-full text-[10px] font-black uppercase border ${isHost ? 'bg-green-50 text-green-600 border-green-100' : 'bg-blue-50 text-blue-600 border-blue-100'}`}>
-                            {isHost ? (res.status === 'cancelled' ? 'Cancelled' : 'Your Reservation') : `Invite from ${res.senderName}`}
+                            {isHost ? 'Your Reservation' : `Invite from ${res.senderName}`}
                         </span>
                     </div>
                     <div className="flex flex-wrap gap-4 text-xs font-bold text-gray-500">

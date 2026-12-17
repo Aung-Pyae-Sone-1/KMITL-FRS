@@ -6,7 +6,7 @@ The backend is the set of **Next.js API routes** (`route.ts` files exporting `GE
 | Variable | Used by | Required |
 |---|---|---|
 | `MONGODB_URI` | `lib/mongodb.ts`, `scripts/seed-users.js` | **Yes** |
-| `JWT_SECRET` | `lib/auth.ts` (signs and checks the session cookie). `NEXTAUTH_SECRET` is still accepted as a fallback for old `.env.local` files | **Yes** |
+| `JWT_SECRET` | `lib/auth.ts` (signs and checks the session cookie) | **Yes** |
 | `GOOGLE_CLIENT_ID` | `/auth/google` | For Google login |
 | `NEXT_PUBLIC_GOOGLE_CLIENT_ID` | browser (`login.tsx`) | For Google login |
 | `TRUST_PROXY` | `lib/rate-limit.ts` | Optional. `true` = believe the `x-forwarded-for` header for the client IP (only when a proxy you control sets it). Default (unset) = ignore the header |
@@ -14,9 +14,11 @@ The backend is the set of **Next.js API routes** (`route.ts` files exporting `GE
 
 ## Helpers (`lib/`)
 - `mongodb.ts`: cached `connectDB()`.
-- `password-rules.ts`: `MIN_PASSWORD_LENGTH` (6), used by sign-up, reset and both password forms so they cannot disagree.
-- `user-role.ts`: `getRoleFromEmail(email)` returns `"student"` if the email ends with `@kmitl.ac.th`, else `"user"` (it can never return `"admin"`). `resolveRole(storedRole, email)` is what login uses: an account already stored as `"admin"` stays admin, anyone else follows the email domain. `isAppRole(value)` checks that a value is one of `student | user | admin`.
-- `ban.ts`: `isBanActive(user)` is the one definition of banned: `banned` is true and `bannedUntil` is empty or in the future. A timed ban therefore ends by itself; `clearExpiredBan` then tidies the fields when the account is next seen (best effort). `activeBanFilter()` is the same rule for queries, `banMessage(user)` the login text, `MAX_BAN_DAYS` = 7.
+- `password-rules.ts`: `MIN_PASSWORD_LENGTH` (6), `MAX_PASSWORD_BYTES` (72, the most bcrypt reads) and `passwordProblem()`, used by sign-up and reset.
+- `email-verification.ts`: prints the confirmation link for a `@kmitl.ac.th` sign-up; only a hash of the token is stored.
+- `types.ts`: the shapes the screens receive.
+- `user-role.ts`: `getRoleFromEmail(email)` returns `"student"` if the email ends with `@kmitl.ac.th`, else `"user"` (it can never return `"admin"`). `resolveRole(storedRole, email)` is what login uses: an account already stored as `"admin"` stays admin, anyone else follows the email domain, except that a student address not yet confirmed (`emailPending`) stays `"user"`. `isAppRole(value)` checks that a value is one of `student | user | admin`.
+- `ban.ts`: `isBanActive(user)` is the one definition of banned: `banned` is true and `bannedUntil` is empty or in the future. A timed ban therefore ends by itself; `clearExpiredBan` then tidies the fields when the account is next seen (best effort). `banMessage(user)` the login text, `MAX_BAN_DAYS` = 7.
 - `auth.ts`: the login system.
   - `createSessionToken(user)` signs a 7-day JWT `{sub (user id), email, name, role}`.
   - `setSessionCookie(res, token)` / `clearSessionCookie(res)`: cookie `session`, `httpOnly`, `sameSite=lax`, `secure` in production, path `/`, 7 days.
@@ -88,7 +90,8 @@ The per-IP numbers in this table are for `TRUST_PROXY=true`. Without it (the def
 | `/api/auth/me` | GET | yes | | Current user without password | 200 `{user}`; 401 |
 | `/api/auth/logout` | POST | no | | Clears the cookie | 200 |
 | `/api/forgot-password` | POST | no | `email` | Step 1 of password reset. If the email exists: makes a random token, stores only its SHA-256 hash + a 15-minute expiry on the user, and **prints the link `<origin>/reset-password/<token>` in the server terminal** (no email service). The reply is identical whether or not the email exists | 200 generic message; 400 no email; 429 too many (limits above); 500 |
-| `/api/reset-password` | POST | no | `token, password` | Step 2. Hashes the token, finds a user with that hash and an unexpired expiry, sets the new bcrypt password and removes the token in one atomic update (single use). Password must be ≥ 6 characters (`lib/password-rules.ts`). Existing session cookies are not revoked | 200; 400 bad/expired token or short password; 500 |
+| `/api/reset-password` | POST | no | `token, password` | Step 2. Hashes the token, finds a user with that hash and an unexpired expiry, sets the new bcrypt password and removes the token in one atomic update (single use). Password must be 6 characters to 72 bytes (`lib/password-rules.ts`). Sets `passwordChangedAt`, so every earlier login stops working | 200; 400 bad/expired token or short password; 500 |
+| `/api/verify-email` | GET | no | `?token=` | Confirms a student address (single use, 24 hours): sets role `student`, then redirects to `/` | 307; 400 bad or expired |
 | `/api/user/update` | PATCH | yes | any of `name, dob, address, phoneNumber, gender` | Updates **the logged-in user** only, and only those fields. Returns the user without password | 200 `{user}`; 400 invalid value; 404; 500 |
 | `/api/user/upload-avatar` | POST (multipart) | yes | `avatar` file | For the logged-in user. jpeg/png/webp/gif ≤ 5 MB; writes `public/avatars/<email>_<time>.<ext>`; removes the old file; saves URL. Returns user without password | 200 `{user}`; 400; 404; 500 |
 | `/avatars/<file>` | GET | no | | Serves uploaded pictures that `npm run start` does not serve from `public/` (files added after the build). Plain `jpg/png/webp/gif` file names only | 200; 404 |
@@ -106,7 +109,7 @@ The per-IP numbers in this table are for `TRUST_PROXY=true`. Without it (the def
 | `/api/admin/stats/logs` | GET | `period`, `range`, `date`, `sort=newest\|oldest\|category` (default newest; category = sports A to Z then co-working), `category=Football\|Volleyball\|Badminton\|Table Tennis\|Co-working`, `q`, `limit` (max 100, default 50), `skip` (max 5000) | `{total, lines}`. One `booked` event per booking (`level` value `INFO`, at `createdAt`) and one `cancelled` event (at `cancelledAt`): `level` `WARN` by the host, `ERROR` when invitees declined or an admin deleted the account. The raw level values are never shown on screen. Lines carry user name, email and reason. `q` is matched as plain text | 200; 400; 500 |
 
 **Deleting an account**, in this order (the account goes last, so a failed run can be repeated):
-1. Every not-cancelled booking they host becomes `cancelled` with `cancelReason: "admin"`.
+1. Every upcoming not-cancelled booking they host (finished ones stay as they were, so history numbers do not change) becomes `cancelled` with `cancelReason: "admin"`.
 2. Their invitations to other people's not-cancelled bookings are deleted, which removes them from those bookings (the >50% "no" rule is not re-run at that moment), as is every pending invitation they sent or received. Accepted or declined answers on cancelled bookings are kept.
 3. All their bookings stay for the statistics, but `hostEmail` is emptied so a later sign-up with the same email does not inherit them.
 4. An uploaded picture in `public/avatars` is deleted (only if the path resolves inside that folder).
@@ -127,7 +130,7 @@ Where the deleted person would be named through their account, `GET /api/reserva
 ### Co-working: `/api/coworkspace` (login required; `route.ts` delegates to `coworkspace.ts`)
 - **Server space list** (must match the UI list): `hm-private-room` (2), `hm-605-table` (12), `hm-7f-table` (6) for hub HM; `kllc-meeting-room` (2), `kllc-karaoke` (1), `kllc-game-room` (1) for hub KLLC.
 - **POST** `{hub, spaceId, unitNumber, date, time, ...}`: host is the logged-in user. All fields required; date and time checked as above; `spaceId` must belong to `hub`; **"Private Room" requires role `student`** (403); unit between 1 and the space's total; 409 on conflict; creates the reservation with `type:"coworking"`, `hub`, `spaceId`, `unitNumber`, `facility`, `unit`, `userName`, minimum 1. 409 on conflict, also when the unique index catches a simultaneous request.
-- **GET** `?hub=&date=&time=&spaceId=`: lists active (not cancelled) `type:"coworking"` reservations matching the filters, newest first, without `hostEmail`. The screens do not call it yet.
+- **GET** `?hub=&date=&time=&spaceId=`: lists active (not cancelled) `type:"coworking"` reservations matching the filters, newest first, with only `hub, spaceId, unitNumber, date, timeSlot` (no names or emails). The co-working screen uses it to cross out taken units.
 
 ### Invitations (login required)
 | Route | Method | Body | Behaviour |
@@ -139,7 +142,7 @@ Where the deleted person would be named through their account, `GET /api/reserva
 - Role from email domain; only students book private co-working rooms. The `admin` role is never given by sign-up, Google login or the profile update: only `npm run seed:demo` (or a direct database edit) creates an admin.
 - A host must give a reason to cancel. The host and admins can read it, and admins see how often each person cancels. It is information only: **no penalty**, nothing is blocked automatically. Cancellations by the >50% rule or by account deletion are not counted as the person's.
 - A ban lasts 1 to 7 days or until lifted.
-- A banned account cannot log in and its existing sessions stop working at once. Its data and bookings are kept (bookings are not cancelled, and others can still invite it). Unbanning restores access. Admins cannot be banned or deleted. Deleting an account is permanent and cancels the bookings they host.
+- A banned account cannot log in and its existing sessions stop working at once. Its data and bookings are kept (bookings are not cancelled, and others can still invite it). Unbanning restores access. Admins cannot be banned or deleted. Deleting an account is permanent and cancels the upcoming bookings they host.
 - One active booking per sport, date and slot.
 - Only the host cancels a reservation or invites people to it; only the invitee answers an invitation.
 - Invitation expiry 1 hour, applied lazily by `expireOverdueInvitations()` (pending + `expiresAt` passed becomes `expired`, then the auto-cancel rule is checked for those bookings). More than 50% "no" (declined or expired) cancels the reservation.
@@ -147,9 +150,7 @@ Where the deleted person would be named through their account, `GET /api/reserva
 - Minimum participants per sport (Football 6, Volleyball 6, Badminton 4, Table Tennis 2) is enforced by the server in `POST /api/reservation`, which creates the invitations itself, and is also checked in the browser (`sport.tsx`) for a faster message.
 - Double booking: the same sport, date and slot (or the same co-working unit, date and slot) cannot be active twice; the database's partial unique indexes back up the check (409).
 - Sign-up stops at `MAX_USERS` accounts when that variable is set.
-
-## Scripts
-`scripts/seed-users.js` (`npm run seed:demo`): upserts 8 demo users (`student1..6@kmitl.ac.th` as students, `visitor@example.com` as user, `demoadmin@kmitl.ac.th` as admin). Each password is the part of the email before the @ (`student1`, ..., `visitor`, `demoadmin`), stored as a bcrypt hash. Touches only those emails (the admin account is always set back to role `admin`). The admin email ends in `@kmitl.ac.th`, so the email rule alone would make it a student, but `resolveRole` keeps the stored `admin` role. Gives each account `/default_profile.png` as its picture when it has none (an uploaded picture is kept). Local use only.
+- A password sign-up with a `@kmitl.ac.th` address is `user` until the printed link is opened; login then answers with a `notice` and prints a fresh link. Google sign-in on such an account confirms it and removes the unproven password. Accounts that existed before are unaffected.
 
 ## Removed on 2026-12-15
 - NextAuth (`/api/auth/[...nextauth]`, `SessionProvider`, the `next-auth` package).
@@ -158,9 +159,10 @@ Where the deleted person would be named through their account, `GET /api/reserva
 - The `localStorage["authToken"]` token.
 
 ## Known gaps (backend)
-Tracked in [plan.md](../plan.md): reset links are printed in the terminal, not emailed (fine locally); avatars stored on local disk (`public/avatars`, git-ignored); inconsistent error shapes (`message` vs `error`); no automated tests; Google login and avatar upload never tested for real; session cookies are not revoked after a password reset or logout (a stolen cookie works until it expires); invitations a user accepted are returned only in `received`, never in `owned`, so they do not appear on that user's Reservations page.
+Tracked in [plan.md](../plan.md): reset and confirmation links are printed in the terminal, not emailed (fine locally; needs real email before going public); avatars stored on local disk (`public/avatars`, git-ignored); inconsistent error shapes (`message` vs `error`); logout does not revoke a copied cookie; Google login never tested for real; a booking can stay active with too few players while no more than half said no.
 
 ## Scripts
 - `scripts/seed-users.js` (`npm run seed:demo`): the 8 demo accounts.
 - `scripts/refresh-bookings.js` (`npm run refresh:bookings`): empties every collection except `users` and `ratelimits` (login throttling), after a typed `yes` (or `-- --yes`). Indexes and accounts are untouched. No undo.
+- `scripts/check-duplicate-invitations.js`: read-only; lists duplicate invitations that would stop the unique index from being built.
 - `scripts/seed-bookings.js` (`npm run seed:bookings`): demo bookings, invitations and cancellations with reasons for those accounts. Marked `demoSeed: true`; `-- --remove` deletes only the marked rows. Stops if the demo accounts are missing.

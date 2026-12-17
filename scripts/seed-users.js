@@ -46,6 +46,7 @@ async function main() {
       { email: u.email },
       {
         $set: { name: u.name, email: u.email, role, password, updatedAt: now },
+        $unset: { emailPending: "", verifyTokenHash: "", verifyTokenExpiry: "" },
         $setOnInsert: { gender: "prefer-not-to-say", banned: false, createdAt: now },
       },
       { upsert: true }

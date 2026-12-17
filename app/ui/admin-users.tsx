@@ -321,8 +321,8 @@ export function AdminUsers() {
             <h3 id="delete-dialog-title" className="text-xl font-black text-gray-900">Delete this account?</h3>
             <p className="mt-2 break-all text-sm font-bold text-gray-500">{deleting.email}</p>
             <p className="mt-2 text-xs font-bold text-gray-400">
-              Their upcoming bookings ({deleting.activeBookings}) and any past ones will be marked cancelled, and their
-              invitations removed. This cannot be undone.
+              Their upcoming bookings ({deleting.activeBookings}) will be cancelled and their invitations removed. Past
+              bookings stay in the history. This cannot be undone.
             </p>
             <div className="mt-6 flex gap-3">
               <button

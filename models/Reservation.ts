@@ -71,5 +71,8 @@ ReservationSchema.index(
   }
 );
 
+// "My bookings" and the admin lists look bookings up by the host.
+ReservationSchema.index({ hostEmail: 1 });
+
 const Reservation = models.Reservation || mongoose.model("Reservation", ReservationSchema);
 export default Reservation;

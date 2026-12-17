@@ -19,4 +19,9 @@ const InvitationSchema = new mongoose.Schema(
   { timestamps: true }
 );
 
+// One invitation per person per booking.
+InvitationSchema.index({ reservation: 1, receiver: 1 }, { unique: true });
+InvitationSchema.index({ receiver: 1, createdAt: -1 });
+InvitationSchema.index({ status: 1, expiresAt: 1 });
+
 export default mongoose.models.Invitation || mongoose.model("Invitation", InvitationSchema);

@@ -67,7 +67,10 @@ export async function POST(req: Request) {
 
     return NextResponse.json({ message: "Invite sent successfully", invite }, { status: 201 });
 
-  } catch (err: any) {
+  } catch (err) {
+    if ((err as { code?: number }).code === 11000) {
+      return NextResponse.json({ message: "User already invited to this session" }, { status: 409 });
+    }
     console.error("INVITE_SEND_ERROR:", err);
     return NextResponse.json({ message: "Server error" }, { status: 500 });
   }

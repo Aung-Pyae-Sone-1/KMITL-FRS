@@ -10,6 +10,16 @@ import { isValidObjectId } from "mongoose";
 
 // The server's own list of sports and how many players each needs (host included).
 // The browser shows the same numbers, but the server never trusts the browser for them.
+type Row = { _id: unknown; date: string; timeSlot: string };
+
+type ReceivedInvite = {
+  _id: unknown;
+  status: string;
+  expiresAt: Date;
+  sender: { name?: string } | null;
+  reservation: (Row & { status: string }) | null;
+};
+
 const SPORT_RULES: Record<string, { minParticipants: number }> = {
   Football: { minParticipants: 6 },
   Volleyball: { minParticipants: 6 },
@@ -56,28 +66,9 @@ export async function GET(req: Request) {
       });
     }
 
-    const ownedReservations = await Reservation.find({
-      hostEmail: user.email,
-      status: { $ne: "cancelled" },
-    }).lean();
-
-    const ownedWithInvites = await Promise.all(
-      ownedReservations.filter((r: any) => !hasEnded(r.date, r.timeSlot)).map(async (res: any) => {
-        const invites = await Invitation.find({ reservation: res._id })
-          .populate("receiver", "email")
-          .lean();
-
-        return {
-          ...res,
-          id: res._id.toString(),
-          role: "host",
-          invitationDetails: invites.map((i: any) => ({
-            email: i.receiver?.email || "Deleted user",
-            status: i.status,
-          })),
-        };
-      }),
-    );
+    const ownedReservations = (
+      await Reservation.find({ hostEmail: user.email, status: { $ne: "cancelled" } }).lean<Row[]>()
+    ).filter((r) => !hasEnded(r.date, r.timeSlot));
 
     const receivedInvites = await Invitation.find({
       receiver: user._id,
@@ -86,28 +77,28 @@ export async function GET(req: Request) {
       .limit(50)
       .populate("sender", "name")
       .populate("reservation")
-      .lean();
+      .lean<ReceivedInvite[]>();
 
     const invitations = receivedInvites
       // Every answer state is returned (pending, accepted, declined, expired): the Invitations page
       // groups them. "expired" ones of a cancelled booking are just noise, so they are left out.
       .filter(
-        (inv: any) =>
+        (inv) =>
           inv.reservation &&
           !(inv.reservation.status === "cancelled" && (inv.status === "expired" || inv.status === "pending")),
       )
-      .map((inv: any) => ({
+      .flatMap((inv) => inv.reservation ? [{
         ...inv.reservation,
         cancelNote: undefined, // the host's reason is not shown to the people they invited
         cancelledBy: undefined,
-        id: inv.reservation._id.toString(),
-        invitationId: inv._id.toString(),
+        id: String(inv.reservation._id),
+        invitationId: String(inv._id),
         senderName: inv.sender?.name || "Deleted user", // the sender may have been deleted
         expiresAt: inv.expiresAt,
         status: inv.status, // the invitation's status (not the booking's)
         reservationStatus: inv.reservation.status,
         role: "invitee",
-      }));
+      }] : []);
 
     // Bookings I hosted that were cancelled (by me, or because too many invitees said no).
     // Newest first, last 20. Invitations of host-cancelled bookings are deleted, so only
@@ -118,24 +109,24 @@ export async function GET(req: Request) {
     })
       .sort({ cancelledAt: -1 })
       .limit(20)
-      .lean();
+      .lean<Row[]>();
 
-    const cancelled = await Promise.all(
-      cancelledReservations.map(async (res: any) => {
-        const invites = await Invitation.find({ reservation: res._id })
-          .populate("receiver", "email")
-          .lean();
-        return {
-          ...res,
-          id: res._id.toString(),
-          role: "host",
-          invitationDetails: invites.map((i: any) => ({
-            email: i.receiver?.email || "Deleted user",
-            status: i.status,
-          })),
-        };
-      }),
-    );
+    // One query for the invitations of every booking shown, instead of one per booking.
+    const invites = await Invitation.find({
+      reservation: { $in: [...ownedReservations, ...cancelledReservations].map((r) => r._id) },
+    })
+      .populate("receiver", "email")
+      .lean<{ reservation: unknown; receiver: { email?: string } | null; status: string }[]>();
+    const asHost = (res: Row) => ({
+      ...res,
+      id: String(res._id),
+      role: "host",
+      invitationDetails: invites
+        .filter((i) => String(i.reservation) === String(res._id))
+        .map((i) => ({ email: i.receiver?.email || "Deleted user", status: i.status })),
+    });
+    const ownedWithInvites = ownedReservations.map(asHost);
+    const cancelled = cancelledReservations.map(asHost);
 
     return NextResponse.json({
       owned: ownedWithInvites,
@@ -249,9 +240,9 @@ export async function POST(req: Request) {
       { ...reservation.toObject(), notInvited: inviteEmails.filter((e) => !invited.has(e)) },
       { status: 201 },
     );
-  } catch (error: any) {
+  } catch (error) {
     // The database's unique index caught a simultaneous double booking.
-    if (error?.code === 11000) {
+    if ((error as { code?: number }).code === 11000) {
       return NextResponse.json(
         { message: "This time slot is already booked" },
         { status: 409 },

@@ -1,4 +1,4 @@
-import { MIN_PASSWORD_LENGTH } from "@/lib/password-rules";
+import { passwordProblem } from "@/lib/password-rules";
 import { NextResponse } from "next/server";
 import crypto from "crypto";
 import bcrypt from "bcrypt";
@@ -20,11 +20,9 @@ export async function POST(req: Request) {
     if (!token || !password) {
       return NextResponse.json({ message: "Missing token or password." }, { status: 400 });
     }
-    if (password.length < MIN_PASSWORD_LENGTH) {
-      return NextResponse.json(
-        { message: `Password must be at least ${MIN_PASSWORD_LENGTH} characters.` },
-        { status: 400 }
-      );
+    const problem = passwordProblem(password);
+    if (problem) {
+      return NextResponse.json({ message: problem }, { status: 400 });
     }
 
     await connectDB();
@@ -35,7 +33,7 @@ export async function POST(req: Request) {
     // and the token is removed in the same write so it works only once.
     const user = await User.findOneAndUpdate(
       { resetTokenHash: tokenHash, resetTokenExpiry: { $gt: new Date() } },
-      { $set: { password: hashedPassword }, $unset: { resetTokenHash: "", resetTokenExpiry: "" } }
+      { $set: { password: hashedPassword, passwordChangedAt: new Date() }, $unset: { resetTokenHash: "", resetTokenExpiry: "" } }
     );
 
     if (!user) {

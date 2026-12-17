@@ -11,16 +11,8 @@ import { ProfilePage } from "./ui/profile_page";
 import { useNotify } from "./ui/notifications";
 import { InvitationsPage } from "./ui/invitations-page";
 import { AdminPage } from "./ui/admin-page";
-
-type UserRole = "student" | "user" | "admin";
-
-type CurrentUser = {
-  _id?: string;
-  name: string;
-  email: string;
-  image?: string;
-  role: UserRole;
-};
+import { hasEnded } from "@/lib/booking-date";
+import type { Booking, CurrentUser, Invite } from "@/lib/types";
 
 export default function Home() {
   const notify = useNotify();
@@ -30,9 +22,10 @@ export default function Home() {
   const [checkingSession, setCheckingSession] = useState(true);
   const [currentUser, setCurrentUser] = useState<CurrentUser | null>(null);
   const [activeCategory, setActiveCategory] = useState<string | null>(null);
-  const [reservations, setReservations] = useState<any[]>([]);
-  const [cancelledReservations, setCancelledReservations] = useState<any[]>([]);
-  const [invites, setInvites] = useState<any[]>([]); // every invitation sent to me, any status (shown on the Invitations page)
+  const [reservations, setReservations] = useState<Booking[]>([]);
+  const [cancelledReservations, setCancelledReservations] = useState<Booking[]>([]);
+  const [invites, setInvites] = useState<Invite[]>([]); // every invitation sent to me, any status (shown on the Invitations page)
+  const [pendingInviteCount, setPendingInviteCount] = useState(0);
   const [showInvites, setShowInvites] = useState(false);
   const [showSummary, setShowSummary] = useState(false);
   const [showProfile, setShowProfile] = useState(false);
@@ -67,7 +60,7 @@ export default function Home() {
     }
   }, [currentUser?.email]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const fetchUserReservations = async () => {
+  const fetchUserReservations = useCallback(async () => {
     if (!currentUser || currentUser.role === "admin") return; // admins have no bookings
     try {
       const res = await fetch("/api/reservation");
@@ -80,21 +73,38 @@ export default function Home() {
       }
       if (!res.ok) return; // keep what is on screen; the next refresh tries again
       const data = await res.json();
-      // My Reservations = bookings I host; invitations to others' bookings live on the Invitations page.
-      setReservations((data.owned || []).map((r: any) => ({ ...r, role: 'host' })));
-      setInvites(data.received || []);
-      setCancelledReservations((data.cancelled || []).map((r: any) => ({ ...r, role: 'host' })));
+      // Bookings I host. Invitations I accepted are added to the list further down.
+      // My Reservations = what I host, plus upcoming games whose invitation I accepted.
+      const received: Invite[] = data.received || [];
+      const joined = received
+        .filter((i) => i.status === "accepted" && i.reservationStatus !== "cancelled" && !hasEnded(i.date, i.timeSlot))
+        .map((i) => ({ ...i, status: "active", role: "invitee" as const }));
+      setReservations([...(data.owned || []).map((r: Booking) => ({ ...r, role: "host" })), ...joined]);
+      setInvites(received);
+      // Invites still waiting for an answer (the server marks overdue ones "expired" on the next sync).
+      setPendingInviteCount(
+        received.filter((i) => i.status === "pending" && new Date(i.expiresAt).getTime() > Date.now()).length,
+      );
+      setCancelledReservations((data.cancelled || []).map((r: Booking) => ({ ...r, role: 'host' })));
     } catch (err) { console.error("Sync failed:", err); }
-  };
+  }, [currentUser, notify]);
 
   useEffect(() => {
-    if (isLoggedIn) {
-      loggingOut.current = false;
-      fetchUserReservations();
-      const interval = setInterval(fetchUserReservations, 5000);
-      return () => clearInterval(interval);
-    }
-  }, [isLoggedIn, currentUser]);
+    if (!isLoggedIn) return;
+    loggingOut.current = false;
+    // Refresh every 15 seconds, but not while the tab is hidden; catch up when it is shown again.
+    const refresh = () => {
+      if (!document.hidden) fetchUserReservations();
+    };
+    const first = setTimeout(fetchUserReservations);
+    const interval = setInterval(refresh, 15000);
+    document.addEventListener("visibilitychange", refresh);
+    return () => {
+      clearTimeout(first);
+      clearInterval(interval);
+      document.removeEventListener("visibilitychange", refresh);
+    };
+  }, [isLoggedIn, fetchUserReservations]);
 
   // The login reply has only the basics. Load the full profile before showing the app, or saving
   // the profile form would overwrite the address and phone number with empty text.
@@ -113,6 +123,7 @@ export default function Home() {
     setReservations([]);
     setCancelledReservations([]);
     setInvites([]);
+    setPendingInviteCount(0);
     setActiveCategory(null);
     setShowSummary(false);
     setShowInvites(false);
@@ -145,9 +156,6 @@ export default function Home() {
   const handleBookNowFromSummary = () => {
     setShowSummary(false);
   };
-
-  // Invites still waiting for an answer (the server marks overdue ones "expired" on the next sync).
-  const pendingInviteCount = invites.filter((i) => i.status === "pending" && new Date(i.expiresAt).getTime() > Date.now()).length;
 
   // --- 1. LOGIN GUARD (This is the only early return allowed) ---
   if (checkingSession) return <div className="aurora-bg min-h-screen" />;
@@ -236,6 +244,7 @@ export default function Home() {
               }`}
             >
               <div className="w-8 h-8 rounded-full overflow-hidden bg-gray-100 border border-gray-200">
+                {/* eslint-disable-next-line @next/next/no-img-element -- the picture can be any address */}
                 <img 
                   src={currentUser?.image || "/default_profile.png"} 
                   alt="User" 
@@ -273,16 +282,16 @@ export default function Home() {
       <main className="animate-in fade-in duration-500">
         {showProfile ? (
           <div className="py-8">
-            <ProfilePage user={currentUser!} reservationCount={reservations.length} onBack={() => setShowProfile(false)} onUpdateUser={setCurrentUser} />
+            <ProfilePage user={currentUser!} reservationCount={reservations.length} onUpdateUser={setCurrentUser} />
           </div>
         ) : showInvites ? (
           <InvitationsPage invites={invites} onChanged={fetchUserReservations} />
         ) : showSummary ? (
-          <ReservationSummary user={currentUser!} reservations={reservations} cancelledReservations={cancelledReservations} onBack={handleBookNowFromSummary} onCancelReservation={handleCancelReservation} refreshData={fetchUserReservations} />
+          <ReservationSummary reservations={reservations} cancelledReservations={cancelledReservations} onBack={handleBookNowFromSummary} onCancelReservation={handleCancelReservation} />
         ) : activeCategory ? (
           <div className="max-w-6xl mx-auto p-6">
-            {activeCategory === 'sports' && <SportsCategory user={currentUser!} onAddReservation={fetchUserReservations} onBack={() => setActiveCategory(null)} />}
-            {activeCategory === 'membership' && <MembershipCategory user={currentUser!} onAddReservation={fetchUserReservations} onBack={() => setActiveCategory(null)} />}
+            {activeCategory === 'sports' && <SportsCategory user={currentUser!} onAddReservation={fetchUserReservations} />}
+            {activeCategory === 'membership' && <MembershipCategory user={currentUser!} onAddReservation={fetchUserReservations} />}
             {activeCategory === 'exercise' && <ExerciseCategory />}
           </div>
         ) : (

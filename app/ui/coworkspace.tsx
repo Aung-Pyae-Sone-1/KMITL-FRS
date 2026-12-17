@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   Calendar,
   CheckCircle2,
@@ -13,22 +13,9 @@ import {
 } from "lucide-react";
 import { useNotify } from "./notifications";
 import { DatePicker, todayKey } from "./date-picker";
+import type { CurrentUser } from "@/lib/types";
 
 type HubId = "hm" | "kllc";
-
-interface User {
-  name: string;
-  email: string;
-  role: "student" | "user" | "admin";
-  id?: string;
-  _id?: string;
-}
-
-interface MembershipCategoryProps {
-  user: User;
-  onAddReservation: (reservation: unknown) => void;
-  onBack?: () => void;
-}
 
 interface CoworkingSpace {
   id: string;
@@ -114,7 +101,7 @@ function isPrivateRoom(space: CoworkingSpace | null) {
   return space?.name === "Private Room";
 }
 
-export function MembershipCategory({ user, onAddReservation }: MembershipCategoryProps) {
+export function MembershipCategory({ user, onAddReservation }: { user: CurrentUser; onAddReservation: () => void }) {
   const notify = useNotify();
   const [selectedHub, setSelectedHub] = useState<HubId>("hm");
   const [selectedSpaceId, setSelectedSpaceId] = useState<string | null>(null);
@@ -134,9 +121,35 @@ export function MembershipCategory({ user, onAddReservation }: MembershipCategor
     [selectedSpaceId],
   );
 
+  // Which units of this space are already booked at the chosen date and time.
+  const slotKey = selectedSpaceId && formData.time ? `${selectedSpaceId}&date=${formData.date}&time=${formData.time}` : "";
+  const [booked, setBooked] = useState<{ key: string; units: number[] }>({ key: "", units: [] });
+  const [refresh, setRefresh] = useState(0); // bumped after a booking attempt
+  const taken = booked.key === slotKey ? booked.units : [];
+
+  useEffect(() => {
+    if (!slotKey) return;
+    let stale = false;
+    fetch(`/api/coworkspace?spaceId=${slotKey}`)
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (stale || !data) return;
+        setBooked({ key: slotKey, units: data.reservations.map((r: { unitNumber: number }) => r.unitNumber) });
+      })
+      .catch(() => {}); // the server still refuses a double booking
+    return () => {
+      stale = true;
+    };
+  }, [slotKey, refresh]);
+
   const handleConfirmBooking = async () => {
     if (!selectedHub || !selectedSpace || !selectedUnit || !formData.time) {
       notify("Please choose space, unit, date and time before confirming.", "error");
+      return;
+    }
+
+    if (taken.includes(selectedUnit)) {
+      notify(`${selectedSpace.unitLabel} ${selectedUnit} is already booked for this time.`, "error");
       return;
     }
 
@@ -146,21 +159,11 @@ export function MembershipCategory({ user, onAddReservation }: MembershipCategor
     }
 
     const reservationData = {
-      type: "coworking",
-      hostName: user.name,
-      hostEmail: user.email,
-      userName: user.name,
       hub: hubs[selectedHub].name,
       spaceId: selectedSpace.id,
       unitNumber: selectedUnit,
-      facility: `${selectedSpace.name} (${selectedSpace.location})`,
-      unit: `${selectedSpace.unitLabel} ${selectedUnit}`,
       date: formData.date,
       time: formData.time,
-      // Backward-compatible fields so existing reservation summary still renders this item.
-      canteen: `${hubs[selectedHub].name} - ${selectedSpace.name}`,
-      totalSeats: 1,
-      reservations: [{ table: selectedUnit, seats: [1] }],
     };
 
     try {
@@ -175,8 +178,7 @@ export function MembershipCategory({ user, onAddReservation }: MembershipCategor
         throw new Error(errorData.message || "Failed to create reservation");
       }
 
-      const saved = await response.json();
-      onAddReservation(saved);
+      onAddReservation();
       notify(`Reservation confirmed: ${selectedSpace.name} (${selectedSpace.location}), ${selectedSpace.unitLabel} ${selectedUnit}.`, "success");
 
       setSelectedUnit(null);
@@ -188,6 +190,8 @@ export function MembershipCategory({ user, onAddReservation }: MembershipCategor
     } catch (error) {
       console.error(error);
       notify(error instanceof Error ? error.message : "Could not save reservation. Please try again.", "error");
+    } finally {
+      setRefresh((n) => n + 1);
     }
   };
 
@@ -328,7 +332,8 @@ export function MembershipCategory({ user, onAddReservation }: MembershipCategor
               <button
                 key={unitNo}
                 onClick={() => setSelectedUnit(unitNo)}
-                className={`px-4 py-4 rounded-2xl border font-black text-sm transition-all ${
+                disabled={taken.includes(unitNo)}
+                className={`px-4 py-4 rounded-2xl border font-black text-sm transition-all disabled:cursor-not-allowed disabled:opacity-40 disabled:line-through ${
                   selectedUnit === unitNo
                     ? "bg-[#0070f3] border-[#0070f3] text-white shadow-lg"
                     : "bg-gray-50 border-gray-100 text-gray-600 hover:border-blue-300"

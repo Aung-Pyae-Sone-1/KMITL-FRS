@@ -13,11 +13,6 @@ export function isBanActive(user: BanFields | null | undefined): boolean {
   return !user.bannedUntil || new Date(user.bannedUntil).getTime() > Date.now();
 }
 
-/** The same rule as a database filter. */
-export function activeBanFilter() {
-  return { banned: true, $or: [{ bannedUntil: null }, { bannedUntil: { $gt: new Date() } }] };
-}
-
 /** What a banned person is told when they try to log in. */
 export function banMessage(user: BanFields): string {
   if (!user.bannedUntil) return "This account has been banned.";

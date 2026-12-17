@@ -5,6 +5,7 @@ import connectDB from "@/lib/mongodb";
 import User from "@/models/User";
 import { banMessage, clearExpiredBan, isBanActive } from "@/lib/ban";
 import { resolveRole } from "@/lib/user-role";
+import { printVerificationLink, VERIFY_MESSAGE } from "@/lib/email-verification";
 import { createSessionToken, setSessionCookie } from "@/lib/auth";
 import { LIMITS, getClientIp, hit, keyPart, refund, reset, tooManyRequests } from "@/lib/rate-limit";
 
@@ -52,14 +53,17 @@ export async function POST(req: Request) {
     }
     await clearExpiredBan(user._id, user);
 
-    const role = resolveRole(user.role, user.email);
+    const role = resolveRole(user.role, user.email, user.emailPending);
     if (user.role !== role) {
       user.role = role;
       await user.save();
     }
 
+    if (user.emailPending) await printVerificationLink(req, user); // the old link may have expired
+
     const res = NextResponse.json({
       message: "Login success",
+      notice: user.emailPending ? VERIFY_MESSAGE : undefined,
       user: {
         _id: String(user._id),
         name: user.name || "",

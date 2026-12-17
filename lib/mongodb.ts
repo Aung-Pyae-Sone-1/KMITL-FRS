@@ -6,14 +6,10 @@ if (!MONGODB_URI) {
   throw new Error("Please define MONGODB_URI in .env.local");
 }
 
-let cached = (global as any).mongoose;
+type Cache = { conn: typeof mongoose | null; promise: Promise<typeof mongoose> | null };
 
-if (!cached) {
-  cached = (global as any).mongoose = {
-    conn: null,
-    promise: null,
-  };
-}
+const store = global as typeof global & { mongoose?: Cache };
+const cached: Cache = (store.mongoose ??= { conn: null, promise: null });
 
 async function connectDB() {
   if (cached.conn) return cached.conn;

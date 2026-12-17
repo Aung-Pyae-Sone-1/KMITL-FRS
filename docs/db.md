@@ -25,7 +25,7 @@ Mongoose runs in **strict mode** (default): any field not in a schema is silentl
 | `gender` | `male | female | other | prefer-not-to-say`, default `prefer-not-to-say` | |
 | `createdAt`, `updatedAt` | Date | automatic |
 
-Not in the schema (so not stored): `studentId` (the sign-up form still has the box, the server ignores it).
+Added for account safety: `passwordChangedAt` (Date; logins made before it stop working), `emailPending` (Boolean; a student address not yet confirmed), `verifyTokenHash` and `verifyTokenExpiry` (`select: false`; removed once confirmed).
 
 Password reset fields (added 2026-12-15): `resetTokenHash` (String, SHA-256 of the reset token) and `resetTokenExpiry` (Date). Both are `select: false`, so normal queries never load or return them. They are removed when the password is reset.
 
@@ -72,6 +72,11 @@ If two people click at the same moment, MongoDB lets one in and rejects the othe
 | `status` | `pending | accepted | declined | expired`, default `pending` | `expired` is set (a) lazily once `expiresAt` has passed while still `pending`, and (b) when the reservation is cancelled automatically. Expired counts as a "no" for the more-than-half rule |
 | `expiresAt` | Date | now + 1 hour |
 | `createdAt`, `updatedAt` | Date | automatic |
+
+**Indexes.** `invitations`: unique `reservation + receiver`; `receiver + createdAt`; `status + expiresAt`. `reservations` also has one on `hostEmail`. Before first starting with these, run `node scripts/check-duplicate-invitations.js`: duplicates would stop the unique index from being built.
+
+## `ratelimits` (`lib/rate-limit.ts`)
+One document per limit key: `{key, count, expiresAt}`. See docs/backend.md, "Rate limiting".
 
 ## `adminactions` (model `AdminAction`)
 The admin's logbook. Emails are stored as text, so a line survives the deletion of the account (the deleted email is kept here on purpose).

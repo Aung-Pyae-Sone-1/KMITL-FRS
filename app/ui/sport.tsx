@@ -4,6 +4,7 @@ import React, { useState, FormEvent } from "react";
 import { Users, Calendar, Clock, Mail, X } from "lucide-react";
 import { useNotify } from "./notifications";
 import { DatePicker } from "./date-picker";
+import type { CurrentUser } from "@/lib/types";
 
 type SportType = "football" | "volleyball" | "badminton" | "tabletennis";
 
@@ -14,7 +15,7 @@ const sportsConfig: Record<SportType, { name: string; minParticipants: number; i
   tabletennis: { name: "Table Tennis", minParticipants: 2, icon: "🏓", color: "blue" },
 };
 
-export function SportsCategory({ user, onAddReservation }: any) {
+export function SportsCategory({ user, onAddReservation }: { user: CurrentUser; onAddReservation: () => void }) {
   const notify = useNotify();
   const [selectedSport, setSelectedSport] = useState<SportType | null>(null);
   const [formData, setFormData] = useState({ date: "", time: "" });
@@ -53,8 +54,6 @@ export function SportsCategory({ user, onAddReservation }: any) {
       sport: config.name,
       date: formData.date,
       timeSlot: formData.time,
-      hostName: user.name,
-      hostEmail: user.email,
       invitees: invitations.map((inv) => inv.email), // the server checks the minimum and sends the invitations
     };
 
@@ -72,7 +71,7 @@ export function SportsCategory({ user, onAddReservation }: any) {
       }
       const savedRes = await res.json();
 
-      onAddReservation(savedRes);
+      onAddReservation();
       setSelectedSport(null);
       setInvitations([]);
       setFormData({ date: "", time: "" });

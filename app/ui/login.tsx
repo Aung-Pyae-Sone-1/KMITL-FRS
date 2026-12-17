@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { useNotify } from "./notifications";
 import Link from "next/link";
 import { MIN_PASSWORD_LENGTH } from "@/lib/password-rules";
+import type { UserRole } from "@/lib/types";
 import { 
   GraduationCap, Mail, Lock, User, Chrome, 
   ShieldCheck, CheckCircle2, XCircle, Eye, EyeOff, ArrowLeft 
@@ -32,7 +33,7 @@ declare global {
 }
 
 interface LoginProps {
-  onLogin: (user: { _id?: string; name: string; email: string; image?: string; role: "student" | "user" | "admin" }) => void;
+  onLogin: (user: { _id?: string; name: string; email: string; image?: string; role: UserRole }) => void;
 }
 
 export function Login({ onLogin }: LoginProps) {
@@ -45,7 +46,6 @@ export function Login({ onLogin }: LoginProps) {
     email: "",
     password: "",
     confirmPassword: "",
-    studentId: "",
   });
   const [googleReady, setGoogleReady] = useState(false);
   const googleBox = useRef<HTMLDivElement>(null);
@@ -144,6 +144,7 @@ export function Login({ onLogin }: LoginProps) {
         notify(data.message || "Something went wrong", "error");
         return;
       }
+      if (data.notice) notify(data.notice, "info");
       onLogin(data.user);
     } catch (error) {
       console.error(error);
@@ -372,7 +373,7 @@ export function Login({ onLogin }: LoginProps) {
           <div className="mt-6 text-center">
             <button className="text-blue-600 font-bold hover:underline" onClick={() => {
               setIsSignUp(!isSignUp);
-              setFormData({ name: "", email: "", password: "", confirmPassword: "", studentId: "" });
+              setFormData({ name: "", email: "", password: "", confirmPassword: "" });
             }}>
               {isSignUp ? "Already have an account? Sign In" : "Don't have an account? Sign Up"}
             </button>

@@ -8,7 +8,7 @@ import { isBanActive } from "@/lib/ban";
 import Invitation from "@/models/Invitation";
 import Reservation from "@/models/Reservation";
 import User from "@/models/User";
-import { currentBookings } from "@/lib/booking-date";
+import { currentBookings, hasEnded } from "@/lib/booking-date";
 import { logAdminAction } from "@/lib/admin-log";
 
 const fail = (message: string, status: number) => NextResponse.json({ message }, { status });
@@ -29,7 +29,7 @@ export async function GET(req: Request) {
       .select("name email role banned bannedAt bannedUntil createdAt image")
       .sort({ createdAt: -1 })
       .limit(200)
-      .lean<any[]>();
+      .lean<{ _id: unknown; email: string; banned?: boolean; bannedUntil?: Date }[]>();
     const bookings = await Reservation.aggregate([
       { $match: { ...currentBookings(), status: { $ne: "cancelled" }, hostEmail: { $in: users.map((u) => u.email) } } },
       { $group: { _id: "$hostEmail", total: { $sum: 1 } } },
@@ -83,8 +83,10 @@ export async function DELETE(req: Request) {
 
     // 1. Cancel the bookings they host, so the slots are free again.
     // (The email check stops an account with no email from matching old bookings with none.)
+    // Bookings that are over stay as they were, so the history numbers do not change.
     const own = target.email
-      ? await Reservation.find({ hostEmail: target.email, status: { $ne: "cancelled" } }).select("_id")
+      ? (await Reservation.find({ hostEmail: target.email, status: { $ne: "cancelled" } }).select("_id date timeSlot"))
+          .filter((r) => !hasEnded(r.date, r.timeSlot))
       : [];
     const ownIds = own.map((r) => r._id);
     await Reservation.updateMany(

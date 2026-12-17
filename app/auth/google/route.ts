@@ -60,6 +60,14 @@ export async function POST(req: Request) {
       return NextResponse.json({ message: banMessage(user) }, { status: 403 });
     }
     if (user) await clearExpiredBan(user._id, user);
+    // Google proves who owns the address. A password set while it was unproven may be someone
+    // else's, so it is removed (the owner can set one with "Forgot password").
+    if (user?.emailPending) {
+      user.emailPending = undefined;
+      user.password = undefined;
+      user.passwordChangedAt = new Date();
+      await user.save();
+    }
     const role = user ? resolveRole(user.role, email) : getRoleFromEmail(email);
     if (!user) {
       const signup = await checkSignupAllowed();

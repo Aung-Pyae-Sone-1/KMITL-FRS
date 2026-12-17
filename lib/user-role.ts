@@ -14,8 +14,9 @@ export function getRoleFromEmail(email: string): "student" | "user" {
  * already "admin" in the database stays admin. Without this rule the login code would
  * quietly turn every admin back into a normal user.
  */
-export function resolveRole(storedRole: string | null | undefined, email: string): AppUserRole {
+export function resolveRole(storedRole: string | null | undefined, email: string, emailPending?: boolean | null): AppUserRole {
   if (storedRole === "admin") return "admin";
+  if (emailPending) return "user"; // the address has not been proven yet
   return getRoleFromEmail(email);
 }
 

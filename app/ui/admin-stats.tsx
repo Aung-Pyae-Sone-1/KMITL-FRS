@@ -55,7 +55,8 @@ export function AdminStats({ period }: { period: "current" | "past" }) {
   }, [period, range]);
 
   useEffect(() => {
-    load();
+    const t = setTimeout(load);
+    return () => clearTimeout(t);
   }, [load, tick]);
 
   useEffect(() => {

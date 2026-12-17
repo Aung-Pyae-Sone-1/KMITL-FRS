@@ -24,8 +24,7 @@ export type SessionUser = {
 };
 
 function getSecret(): string {
-  // NEXTAUTH_SECRET is accepted only as a fallback for older .env.local files.
-  const secret = process.env.JWT_SECRET || process.env.NEXTAUTH_SECRET;
+  const secret = process.env.JWT_SECRET;
   if (!secret) throw new Error("Missing JWT_SECRET on server");
   return secret;
 }
@@ -111,10 +110,12 @@ export async function getSessionUser(req: Request): Promise<SessionUser | null> 
   if (!token) return null;
 
   let userId: string;
+  let issuedAt: number; // seconds
   try {
     const payload = jwt.verify(token, getSecret()) as jwt.JwtPayload;
     if (!payload.sub) return null;
     userId = String(payload.sub);
+    issuedAt = payload.iat ?? 0;
   } catch {
     return null; // forged, damaged or expired cookie
   }
@@ -122,9 +123,11 @@ export async function getSessionUser(req: Request): Promise<SessionUser | null> 
   // Outside the try on purpose: a database problem should be an error, not a silent logout.
   await connectDB();
   const account = await User.findById(userId)
-    .select("role banned bannedUntil email name")
-    .lean<{ role?: string; banned?: boolean; bannedUntil?: Date; email?: string; name?: string }>();
+    .select("role banned bannedUntil email name passwordChangedAt")
+    .lean<{ role?: string; banned?: boolean; bannedUntil?: Date; email?: string; name?: string; passwordChangedAt?: Date }>();
   if (!account || isBanActive(account)) return null;
+  // A password reset ends every login made before it.
+  if (account.passwordChangedAt && issuedAt < Math.floor(account.passwordChangedAt.getTime() / 1000)) return null;
   await clearExpiredBan(userId, account);
 
   return {

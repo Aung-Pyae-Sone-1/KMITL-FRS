@@ -23,7 +23,7 @@ export async function GET(req: Request) {
     // Only these fields are read, so the password and reset fields can never leak.
     const user = await User.findById(userId)
       .select("name email role banned bannedAt bannedUntil createdAt gender phoneNumber address dob")
-      .lean<any>();
+      .lean<{ _id: unknown; email?: string; banned?: boolean; bannedUntil?: Date }>();
     if (!user) return fail("User not found.", 404);
 
     const hosted = { hostEmail: user.email };

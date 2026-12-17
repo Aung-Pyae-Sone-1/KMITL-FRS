@@ -85,10 +85,10 @@ export async function hit(key: string, limit: number, windowSec: number): Promis
         returnDocument: "after",
         updatePipeline: true,
       });
-    } catch (err: any) {
+    } catch (err) {
       // Two first-ever hits for the same key can race on the unique index (E11000).
       // The loser simply retries: the document now exists, so it becomes a normal update.
-      if (err?.code !== 11000) throw err;
+      if ((err as { code?: number }).code !== 11000) throw err;
       doc = await RateLimit.findOneAndUpdate({ key }, update, {
         upsert: true,
         returnDocument: "after",

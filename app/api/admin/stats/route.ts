@@ -7,6 +7,11 @@ import { expireOverdueInvitations } from "@/lib/invitations";
 import Reservation from "@/models/Reservation";
 import User from "@/models/User";
 
+type DotRow = {
+  _id: unknown; type?: string; sport?: string; facility?: string; unit?: string; date: string; timeSlot: string;
+  status: string; hostEmail?: string; cancelReason?: string; cancelNote?: string;
+};
+
 const MAX_DAYS = 366; // the most days (timeline columns) that are sent
 const MAX_DOTS = 600; // the most bookings drawn on the timeline
 
@@ -74,7 +79,7 @@ export async function GET(req: Request) {
     const reason = (key: string | null) =>
       bookings.cancelReasons.find((r: { _id: string | null }) => r._id === key)?.total ?? 0;
 
-    const hosts = await User.find({ email: { $in: bookings.dots.map((b: any) => b.hostEmail).filter(Boolean) } })
+    const hosts = await User.find({ email: { $in: (bookings.dots as DotRow[]).map((b) => b.hostEmail).filter(Boolean) } })
       .select("name email")
       .lean<{ email: string; name?: string }[]>();
     const names = new Map(hosts.map((h) => [h.email, h.name || "(no name)"]));
@@ -89,7 +94,7 @@ export async function GET(req: Request) {
     return NextResponse.json({
       totals: { all: active + cancelled, active, cancelled },
       series,
-      dots: bookings.dots.map((b: any) => ({
+      dots: (bookings.dots as DotRow[]).map((b) => ({
         id: String(b._id),
         date: b.date,
         hour: String(b.timeSlot).padStart(5, "0"), // saved as "9:00" or "09:00"
@@ -97,7 +102,7 @@ export async function GET(req: Request) {
         category: b.type === "coworking" ? "Co-working" : "Sport",
         unit: b.unit || "",
         cancelled: b.status === "cancelled",
-        host: names.get(b.hostEmail) ?? "Deleted user",
+        host: names.get(b.hostEmail ?? "") ?? "Deleted user",
         why: why(b),
       })),
       cancelReasons: { host: reason("host"), declined: reason("declined"), admin: reason("admin"), unknown: reason(null) },
