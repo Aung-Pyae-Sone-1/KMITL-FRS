@@ -8,9 +8,15 @@ import {
 
 export function ReservationSummary({ user, reservations, cancelledReservations = [], onBack, onCancelReservation, refreshData }: any) {
   const [cancellingId, setCancellingId] = useState<string | null>(null);
+  const [reason, setReason] = useState("");
+  const reasonOk = reason.trim().length >= 3;
+
+  // Each time the dialog opens or closes, start with an empty box.
+  useEffect(() => setReason(""), [cancellingId]);
 
   const handleCancel = (id: string) => {
-    onCancelReservation(id);
+    if (!reasonOk) return;
+    onCancelReservation(id, reason.trim());
     setCancellingId(null);
   };
 
@@ -169,9 +175,25 @@ export function ReservationSummary({ user, reservations, cancelledReservations =
               </p>
             )}
             <p className="mt-2 text-xs font-bold text-gray-400">This cannot be undone.</p>
+            <label className="mt-4 block text-left text-xs font-bold text-gray-500">
+              Why are you cancelling?
+              <textarea
+                autoFocus
+                value={reason}
+                onChange={(e) => setReason(e.target.value)}
+                maxLength={300}
+                aria-invalid={reason.length > 0 && !reasonOk}
+                rows={3}
+                placeholder="For example: my class time changed"
+                className="mt-1 w-full rounded-xl border border-gray-200 bg-transparent p-3 text-sm font-medium outline-none"
+              />
+              <span className="mt-1 flex justify-between gap-2 text-[11px] font-medium">
+                <span className="text-red-400">{reason.length > 0 && !reasonOk ? "Please write at least 3 characters." : ""}</span>
+                <span>{reason.trim().length}/300</span>
+              </span>
+            </label>
             <div className="mt-6 flex gap-3">
               <button
-                autoFocus
                 onClick={() => setCancellingId(null)}
                 className="flex-1 rounded-2xl border border-gray-200 px-4 py-3 text-sm font-black text-gray-600 hover:bg-white/5"
               >
@@ -179,7 +201,8 @@ export function ReservationSummary({ user, reservations, cancelledReservations =
               </button>
               <button
                 onClick={() => handleCancel(cancellingId)}
-                className="flex-1 rounded-2xl bg-red-500 px-4 py-3 text-sm font-black text-white hover:bg-red-600"
+                disabled={!reasonOk}
+                className="flex-1 rounded-2xl bg-red-500 px-4 py-3 text-sm font-black text-white hover:bg-red-600 disabled:opacity-40"
               >
                 Yes, cancel
               </button>
@@ -197,6 +220,8 @@ function CancelledCard({ res }: any) {
         ? "Failed: too many invitees declined or did not answer in time"
         : res.cancelReason === "host"
         ? "Cancelled by you"
+        : res.cancelReason === "admin"
+        ? "Removed by admin"
         : "Cancelled";
     const title = res.type === "coworking" ? `${res.hub} · ${res.facility}${res.unit ? ` · ${res.unit}` : ""}` : res.sport;
     const when = res.cancelledAt
@@ -216,6 +241,7 @@ function CancelledCard({ res }: any) {
                         <span className="flex items-center gap-1"><Clock size={14} /> {res.timeSlot || res.time}</span>
                     </div>
                     <p className="mt-2 text-xs font-bold text-gray-500">{reasonText}{when ? ` · ${when}` : ""}</p>
+                    {res.cancelReason === "host" && <p className="mt-1 break-words text-xs font-medium text-gray-500">Your reason: {res.cancelNote || "No reason recorded"}</p>}
                 </div>
             </div>
             {res.invitationDetails && res.invitationDetails.length > 0 && (

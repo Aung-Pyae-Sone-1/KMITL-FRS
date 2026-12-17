@@ -68,7 +68,7 @@ export async function GET(req: Request) {
           id: res._id.toString(),
           role: "host",
           invitationDetails: invites.map((i: any) => ({
-            email: i.receiver?.email || "Unknown",
+            email: i.receiver?.email || "Deleted user",
             status: i.status,
           })),
         };
@@ -90,14 +90,15 @@ export async function GET(req: Request) {
       .filter(
         (inv: any) =>
           inv.reservation &&
-          inv.sender &&
           !(inv.reservation.status === "cancelled" && (inv.status === "expired" || inv.status === "pending")),
       )
       .map((inv: any) => ({
         ...inv.reservation,
+        cancelNote: undefined, // the host's reason is not shown to the people they invited
+        cancelledBy: undefined,
         id: inv.reservation._id.toString(),
         invitationId: inv._id.toString(),
-        senderName: inv.sender.name,
+        senderName: inv.sender?.name || "Deleted user", // the sender may have been deleted
         expiresAt: inv.expiresAt,
         status: inv.status, // the invitation's status (not the booking's)
         reservationStatus: inv.reservation.status,
@@ -125,7 +126,7 @@ export async function GET(req: Request) {
           id: res._id.toString(),
           role: "host",
           invitationDetails: invites.map((i: any) => ({
-            email: i.receiver?.email || "Unknown",
+            email: i.receiver?.email || "Deleted user",
             status: i.status,
           })),
         };
@@ -252,6 +253,13 @@ export async function DELETE(req: Request) {
     if (!id)
       return NextResponse.json({ message: "ID required" }, { status: 400 });
 
+    // The host has to say why. Checked here too: the browser's check alone can be skipped.
+    const body = await req.json().catch(() => null);
+    const reason = typeof body?.reason === "string" ? body.reason.trim() : "";
+    if (reason.length < 3 || reason.length > 300) {
+      return NextResponse.json({ message: "Please give a reason (3 to 300 characters)." }, { status: 400 });
+    }
+
     const reservation = await Reservation.findById(id);
     if (!reservation) {
       return NextResponse.json({ message: "Reservation not found" }, { status: 404 });
@@ -272,6 +280,8 @@ export async function DELETE(req: Request) {
       status: "cancelled",
       cancelledAt: new Date(),
       cancelReason: "host",
+      cancelNote: reason,
+      cancelledBy: session.id, // taken from the login, never from the request
     });
     await Invitation.deleteMany({ reservation: id });
 

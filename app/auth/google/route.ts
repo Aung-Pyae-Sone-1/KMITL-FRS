@@ -5,6 +5,7 @@ import { OAuth2Client } from "google-auth-library";
 
 import connectDB from "@/lib/mongodb";
 import User from "@/models/User";
+import { banMessage, clearExpiredBan, isBanActive } from "@/lib/ban";
 import { getRoleFromEmail, resolveRole } from "@/lib/user-role";
 import { checkSignupAllowed, createSessionToken, setSessionCookie } from "@/lib/auth";
 import { LIMITS, getClientIp, hit, tooManyRequests } from "@/lib/rate-limit";
@@ -55,9 +56,10 @@ export async function POST(req: Request) {
     const email = payload.email.trim().toLowerCase();
     let user = await User.findOne({ email });
     // A banned account stays banned: no cookie, and nothing about it is changed.
-    if (user?.banned) {
-      return NextResponse.json({ message: "This account has been banned." }, { status: 403 });
+    if (user && isBanActive(user)) {
+      return NextResponse.json({ message: banMessage(user) }, { status: 403 });
     }
+    if (user) await clearExpiredBan(user._id, user);
     const role = user ? resolveRole(user.role, email) : getRoleFromEmail(email);
     if (!user) {
       const signup = await checkSignupAllowed();

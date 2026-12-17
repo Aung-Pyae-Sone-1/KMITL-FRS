@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import jwt from "jsonwebtoken";
 import User from "@/models/User";
 import connectDB from "@/lib/mongodb";
+import { clearExpiredBan, isBanActive } from "@/lib/ban";
 import { isAppRole, type AppUserRole } from "@/lib/user-role";
 
 /**
@@ -121,9 +122,10 @@ export async function getSessionUser(req: Request): Promise<SessionUser | null> 
   // Outside the try on purpose: a database problem should be an error, not a silent logout.
   await connectDB();
   const account = await User.findById(userId)
-    .select("role banned email name")
-    .lean<{ role?: string; banned?: boolean; email?: string; name?: string }>();
-  if (!account || account.banned) return null;
+    .select("role banned bannedUntil email name")
+    .lean<{ role?: string; banned?: boolean; bannedUntil?: Date; email?: string; name?: string }>();
+  if (!account || isBanActive(account)) return null;
+  await clearExpiredBan(userId, account);
 
   return {
     id: userId,

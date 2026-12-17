@@ -36,11 +36,14 @@ const ReservationSchema = new Schema(
       type: Date,
       default: null,
     },
+    // The reason the host typed when cancelling. Shown to the host and to admins only.
+    cancelNote: { type: String, maxlength: 300 },
+    cancelledBy: { type: Schema.Types.ObjectId, ref: "User" },
     // Why it was cancelled: "host" = the host cancelled it, "declined" = too many invitees
-    // said no (or did not answer in time). Old cancelled bookings have no reason (null).
+    // said no (or did not answer in time), "admin" = an admin deleted the host's account. Old cancelled bookings have no reason (null).
     cancelReason: {
       type: String,
-      enum: ["host", "declined", null],
+      enum: ["host", "declined", "admin", null],
       default: null,
     },
   },

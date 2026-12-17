@@ -10,7 +10,11 @@ Everything the user sees. Built with **Next.js 16 App Router**, **React 19**, **
 | `app/page.tsx` | **The whole app UI at URL `/`** (see below) |
 | `app/guide/page.tsx` | Public page at `/guide` (server component, no login needed): the 7 demo accounts with roles, each account's password (the text before the @), a warning about the sign-up limit (`MAX_USERS`, shown as a number when set), role explanation and what to try. Linked from the top of the login screen |
 | `app/reset-password/[token]/page.tsx` | Page for `/reset-password/<token>`: new password + confirm, strength bar. Needs at least 6 characters (`MIN_PASSWORD_LENGTH` from `lib/password-rules.ts`). Posts `{token, password}` to `/api/reset-password`, then returns to the login page |
-| `app/ui/admin-stats.tsx` | Admin statistics screen: four number tiles and bar lists from `GET /api/admin/stats`, with a Refresh button |
+| `app/ui/admin-page.tsx` | Admin area with three tabs: Statistics, Users, Cancellations |
+| `app/ui/admin-cancellations.tsx` | Cancellations tab: search, total, users ordered by count, expandable reasons |
+| `app/ui/cancellation-list.tsx`, `admin-format.ts` | Shared list of reasons and date formatting |
+| `app/ui/admin-users.tsx` | Users tab: searchable account table with cancel counts, a Details panel, Ban (dialog: 1, 2, 3, 5 days, 1 week or until lifted), Lift ban, Change length and Delete (Delete asks for confirmation; no buttons on admin rows or yourself). Calls `/api/admin/users` and `/api/admin/users/ban` |
+| `app/ui/admin-stats.tsx` | Statistics tab: four number tiles and bar lists from `GET /api/admin/stats`, with a Refresh button |
 | `app/globals.css` | Tailwind import, dark-and-orange theme variables, `.glass-panel` and `.aurora-bg` helpers, and `!important` overrides that remap old blue/white Tailwind classes to the dark theme |
 
 All screens are **client components** (`"use client"`). The server work happens only in `app/api`.
@@ -26,9 +30,9 @@ Flow:
 2. If not logged in, render `<Login onLogin=...>` and nothing else.
 3. When logged in, `fetchUserReservations()` calls `GET /api/reservation` (the server knows who you are from the cookie) immediately and then **every 5 seconds**. `owned` becomes `reservations`, `received` becomes `invites` and `cancelled` becomes `cancelled`.
    A 401 answer (session expired or account banned) returns the user to the login screen with the message "You were logged out. Your account may have been banned." The login form shows the server's "This account has been banned."
-4. Navbar: Back button, title, **Stats** (admins only; opens `admin-stats.tsx`), **Invites (n)** and **Reservations (n)** (both plain orange text links, not buttons, no icons; the number after Invites counts invitations still waiting for an answer, the number after Reservations counts the bookings you host; Invites opens the Invitations page (`showInvites`, `invitations-page.tsx`), Reservations opens My Reservations), **Profile** (avatar and first name), role badge (Student / User / Admin), Logout (`POST /api/auth/logout`, then back to the login screen).
+4. Navbar: Back button, title, **Admin** (admins only; opens `admin-page.tsx`), **Invites (n)** and **Reservations (n)** (both plain orange text links, not buttons, no icons; the number after Invites counts invitations still waiting for an answer, the number after Reservations counts the bookings you host; Invites opens the Invitations page (`showInvites`, `invitations-page.tsx`), Reservations opens My Reservations), **Profile** (avatar and first name), role badge (Student / User / Admin), Logout (`POST /api/auth/logout`, then back to the login screen).
 5. Content switch: Profile, or My Reservations, or the chosen category component, or the dashboard (three category cards + "How it works").
-6. `handleCancelReservation(id)` is called after the centered cancel dialog on the Reservations page, then calls `DELETE /api/reservation?id=<id>` and refreshes. No penalty is applied.
+6. `handleCancelReservation(id, reason)` is called after the centered cancel dialog on the Reservations page (which requires a reason of 3 to 300 characters, with a counter), then calls `DELETE /api/reservation?id=<id>` with `{reason}` and refreshes. No penalty is applied.
 
 ## Components (`app/ui/`)
 

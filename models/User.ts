@@ -14,10 +14,11 @@ const UserSchema = new mongoose.Schema(
       enum: ["student", "user", "admin"],
       default: "user",
     },
-    // Ban (set by an admin, enforced in a later step). A banned account keeps its data
-    // but may not use the app. Not a role, so unbanning restores everything.
+    // Ban (set by an admin). A banned account keeps its data but may not use the app.
+    // Not a role, so lifting the ban restores everything.
     banned: { type: Boolean, default: false },
     bannedAt: { type: Date },
+    bannedUntil: { type: Date }, // when the ban ends by itself; empty = until an admin lifts it
     password: String,
     image: String,
     dob: {

@@ -372,9 +372,9 @@ export function Login({ onLogin }: LoginProps) {
             </button>
 
             <div className="relative flex items-center py-2">
-                <div className="flex-grow border-t border-gray-200"></div>
-                <span className="flex-shrink mx-4 text-gray-700 text-xs uppercase font-medium">Or</span>
-                <div className="flex-grow border-t border-gray-200"></div>
+                <div className="grow border-t border-gray-200"></div>
+                <span className="shrink mx-4 text-gray-700 text-xs uppercase font-medium">Or</span>
+                <div className="grow border-t border-gray-200"></div>
             </div>
 
             <button type="button" onClick={handleGoogleLogin} disabled={isGoogleBusy} className="w-full py-3 border border-gray-300 text-gray-700 rounded-lg font-bold flex items-center justify-center gap-2 hover:bg-gray-50 transition-colors">

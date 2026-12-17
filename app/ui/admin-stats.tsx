@@ -10,7 +10,7 @@ type Stats = {
   sports: Row[];
   coworking: Row[];
   timeSlots: Row[];
-  cancelReasons: { host: number; declined: number; unknown: number };
+  cancelReasons: { host: number; declined: number; admin: number; unknown: number };
   accounts: { total: number; students: number; users: number; admins: number; banned: number };
 };
 
@@ -45,7 +45,7 @@ export function AdminStats() {
   }, [load]);
 
   return (
-    <div className="mx-auto mt-8 max-w-5xl space-y-6 px-4 pb-20">
+    <div className="space-y-6">
       <div className="glass-panel flex flex-wrap items-center justify-between gap-4 rounded-[2.5rem] p-8">
         <div>
           <h1 className="flex items-center gap-3 text-3xl font-black tracking-tight text-gray-900">
@@ -94,6 +94,7 @@ export function AdminStats() {
               rows={[
                 { name: "Host cancelled", active: stats.cancelReasons.host, cancelled: 0 },
                 { name: "Invitees said no", active: stats.cancelReasons.declined, cancelled: 0 },
+                { name: "Account deleted by admin", active: stats.cancelReasons.admin, cancelled: 0 },
                 { name: "No reason saved", active: stats.cancelReasons.unknown, cancelled: 0 },
               ].filter((r) => r.active > 0)}
             />

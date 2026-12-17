@@ -16,10 +16,11 @@ The backend is the set of **Next.js API routes** (`route.ts` files exporting `GE
 - `mongodb.ts`: cached `connectDB()`.
 - `password-rules.ts`: `MIN_PASSWORD_LENGTH` (6), used by sign-up, reset and both password forms so they cannot disagree.
 - `user-role.ts`: `getRoleFromEmail(email)` returns `"student"` if the email ends with `@kmitl.ac.th`, else `"user"` (it can never return `"admin"`). `resolveRole(storedRole, email)` is what login uses: an account already stored as `"admin"` stays admin, anyone else follows the email domain. `isAppRole(value)` checks that a value is one of `student | user | admin`.
+- `ban.ts`: `isBanActive(user)` is the one definition of banned: `banned` is true and `bannedUntil` is empty or in the future. A timed ban therefore ends by itself; `clearExpiredBan` then tidies the fields when the account is next seen (best effort). `activeBanFilter()` is the same rule for queries, `banMessage(user)` the login text, `MAX_BAN_DAYS` = 7.
 - `auth.ts`: the login system.
   - `createSessionToken(user)` signs a 7-day JWT `{sub (user id), email, name, role}`.
   - `setSessionCookie(res, token)` / `clearSessionCookie(res)`: cookie `session`, `httpOnly`, `sameSite=lax`, `secure` in production, path `/`, 7 days.
-  - `await getSessionUser(req)` (async) verifies the cookie, then **loads the account from the database** and returns `{id, email, name, role}` or `null` (no or bad cookie, account deleted, or `banned`). The values, role included, come from the database, so a ban or role change takes effect on the next request although the cookie lasts 7 days. Cost: one small query per protected request. **Every protected route calls this first and answers 401 (`unauthorized()`) when it is null.**
+  - `await getSessionUser(req)` (async) verifies the cookie, then **loads the account from the database** and returns `{id, email, name, role}` or `null` (no or bad cookie, account deleted, or a ban that is active, see `ban.ts`). The values, role included, come from the database, so a ban or role change takes effect on the next request although the cookie lasts 7 days. Cost: one small query per protected request. **Every protected route calls this first and answers 401 (`unauthorized()`) when it is null.**
   - `requireAdmin(req)`: the gate for every admin route (`/api/admin/*`). Uses `getSessionUser`: 401 when it is null (including a banned admin), 403 when the role is not `admin`. Returns `{ok:true, admin}` or `{ok:false, response}`. Use: `const gate = await requireAdmin(req); if (!gate.ok) return gate.response;`
   - `checkSignupAllowed()` implements the `MAX_USERS` cap.
 
@@ -81,7 +82,7 @@ The per-IP numbers in this table are for `TRUST_PROXY=true`. Without it (the def
 | Route | Method | Login | Body / query | Behaviour | Responses |
 |---|---|---|---|---|---|
 | `/api/register` | POST | no | `name, email, password, confirmPassword` | Required fields; password at least 6 characters (`MIN_PASSWORD_LENGTH` in `lib/password-rules.ts`, the same rule as reset); passwords must match; email unique; `MAX_USERS` cap; bcrypt hash (cost 10); role from email; sets cookie | 201 `{user}`; 400 (also too-short password); 403 sign-up full; 429 too many; 500 |
-| `/api/login` | POST | no | `email, password` | `bcrypt.compare`; same error for unknown email, Google-only account and wrong password; a banned account gets no cookie (checked only after the password matched); refreshes role; sets cookie | 200 `{user}`; 400; 401 "Invalid email or password"; 403 "This account has been banned."; 429 too many; 500 |
+| `/api/login` | POST | no | `email, password` | `bcrypt.compare`; same error for unknown email, Google-only account and wrong password; a banned account gets no cookie (checked only after the password matched); refreshes role; sets cookie | 200 `{user}`; 400; 401 "Invalid email or password"; 403 "This account is banned until <date and time> (Bangkok time)." or "This account has been banned."; 429 too many; 500 |
 | `/auth/google` | POST | no | `credential` | Verify Google token, find or create user, set cookie (not for a banned account). Path has no `/api` | 200 `{user}`; 400; 401; 403 sign-up full or account banned; 429 too many; 500 |
 | `/api/auth/me` | GET | yes | | Current user without password | 200 `{user}`; 401 |
 | `/api/auth/logout` | POST | no | | Clears the cookie | 200 |
@@ -93,8 +94,21 @@ The per-IP numbers in this table are for `TRUST_PROXY=true`. Without it (the def
 ### Admin (admin only: 401 not logged in, 403 not an admin)
 | Route | Method | Body | Behaviour | Responses |
 |---|---|---|---|---|
-| `/api/admin/users/ban` | POST | `userId, banned` | `banned:true` sets `banned` and `bannedAt` (banning again keeps the first date); `false` clears both. Admin accounts, yourself included, cannot be banned. Never touches the password | 200 `{message, user:{_id,name,email,banned,bannedAt}}`; 400 bad `userId` or `banned` not a boolean; 403 target is an admin; 404; 500 |
+| `/api/admin/users/ban` | POST | `userId, banned, durationDays?` | `banned:true` with `durationDays` (whole number 1 to 7) ends by itself; without it the ban lasts until lifted. Banning again replaces the length and keeps `bannedAt`. `banned:false` lifts it and clears the dates (`durationDays` ignored). Admins cannot be banned | 200 `{message, user}`; 400 bad `userId`, `banned` or `durationDays`; 403; 404; 500 |
+| `/api/admin/users/details` | GET | `?userId=` | Profile fields (never password or reset fields), `banActive`, `hostedCount`, `activeCount`, `cancellationCount` and the newest 50 `cancellations` with `cancelNote` | 200; 400; 404; 500 |
+| `/api/admin/cancellations` | GET | `?q=` | Users who cancelled, most cancellations first: `{total, users:[{name,email,count,lastCancelledAt,items}]}` (newest 50 items each). Only `cancelReason: "host"`; bookings of deleted accounts have no email and are left out | 200; 500 |
+| `/api/admin/users` | GET | `?q=` | Accounts, newest first, at most 200; `q` searches name and email literally. Fields: `_id, name, email, role, banned, bannedAt, createdAt, image, activeBookings` (bookings they host), `bannedUntil, banActive, cancelCount, lastCancelReason`. Never the password or reset fields. Also returns `me`, the caller's id | 200 `{me, users}`; 500 |
+| `/api/admin/users` | DELETE | `userId` (body or query) | Permanently deletes an account (see Deleting an account). Admin accounts, yourself included, cannot be deleted | 200 `{message, cancelledBookings, removedFromBookings, deletedInvitations}`; 400 bad `userId`; 403 target is an admin; 404; 500 |
 | `/api/admin/stats` | GET | | Booking counts: totals, per sport, per co-working space, per time slot, cancel reasons, and account counts. "Active" = not cancelled, past dates included. Runs `expireOverdueInvitations()` first. Numbers only, no names or emails | 200; 500 |
+
+**Deleting an account**, in this order (the account goes last, so a failed run can be repeated):
+1. Every not-cancelled booking they host becomes `cancelled` with `cancelReason: "admin"`.
+2. Their invitations to other people's not-cancelled bookings are deleted, which removes them from those bookings (the >50% "no" rule is not re-run at that moment), as is every pending invitation they sent or received. Accepted or declined answers on cancelled bookings are kept.
+3. All their bookings stay for the statistics, but `hostEmail` is emptied so a later sign-up with the same email does not inherit them.
+4. An uploaded picture in `public/avatars` is deleted (only if the path resolves inside that folder).
+5. The user document is deleted. Deleting is not a ban: the same email can sign up again.
+
+Where the deleted person would be named through their account, `GET /api/reservation` answers "Deleted user". The booking's stored `hostName` is unchanged.
 
 ### Sports reservations: `/api/reservation` (login required)
 | Method | Input | Behaviour |
@@ -102,7 +116,7 @@ The per-IP numbers in this table are for `TRUST_PROXY=true`. Without it (the def
 | GET | `?date=&sport=` | `{slots:[timeSlot,...]}` of active bookings for that sport and date |
 | GET | (no query) | `{owned, received, cancelled}` for the logged-in user. `cancelled`: the last 20 bookings you hosted that are cancelled, newest first (with `cancelReason` and, for auto-cancelled ones, `invitationDetails`). `owned`: active reservations with `hostEmail` = your email, each with `invitationDetails[{email,status}]`. `received`: your invitations of **every status** (`pending`, `accepted`, `declined`, `expired`; newest first, last 50; `status` is the invitation's, `reservationStatus` the booking's; `expired` or `pending` ones of a cancelled booking are left out) with the reservation, `senderName`, `invitationId`, `expiresAt`. Before answering, the route runs `expireOverdueInvitations()` (`lib/invitations.ts`) |
 | POST | `sport, date, timeSlot, invitees` | Host is the logged-in user. `sport` must be one of Football, Volleyball, Badminton, Table Tennis (400). **Minimum players enforced on the server:** `invitees` is a list of emails; the host plus the different, registered people in it must reach the sport's minimum (Football 6, Volleyball 6, Badminton 4, Table Tennis 2), otherwise 400. `minParticipants` in the body is ignored; the server uses its own table. 409 if an active sports booking has the same sport, date and slot (also when the database's unique index catches a simultaneous request). The invitations themselves are still sent afterwards through `/api/invitation/send` |
-| DELETE | `?id=` | **Only the host** (403 otherwise). Marks `cancelled` with `cancelledAt`, `cancelReason: "host"` and deletes its invitations. Response `{message:"Canceled"}`. No penalty. 400 no id; 404 not found; 200 if already cancelled |
+| DELETE | `?id=`, body `{reason}` | **Only the host** (403 otherwise). `reason` is required: a string of 3 to 300 characters after trimming (400). Marks `cancelled` with `cancelledAt`, `cancelReason: "host"`, `cancelNote` (the reason), `cancelledBy` (from the session) and deletes its invitations. Response `{message:"Canceled"}`. No penalty. 400 no id; 404 not found; 200 if already cancelled |
 
 ### Co-working: `/api/coworkspace` (login required; `route.ts` delegates to `coworkspace.ts`)
 - **Server space list** (must match the UI list): `hm-private-room` (2), `hm-605-table` (12), `hm-7f-table` (6) for hub HM; `kllc-meeting-room` (2), `kllc-karaoke` (1), `kllc-game-room` (1) for hub KLLC.
@@ -117,7 +131,9 @@ The per-IP numbers in this table are for `TRUST_PROXY=true`. Without it (the def
 
 ## Business rules (server side)
 - Role from email domain; only students book private co-working rooms. The `admin` role is never given by sign-up, Google login or the profile update: only `npm run seed:demo` (or a direct database edit) creates an admin.
-- A banned account cannot log in and its existing sessions stop working at once. Its data and bookings are kept (bookings are not cancelled, and others can still invite it). Unbanning restores access. Admins cannot be banned.
+- A host must give a reason to cancel. The host and admins can read it, and admins see how often each person cancels. It is information only: **no penalty**, nothing is blocked automatically. Cancellations by the >50% rule or by account deletion are not counted as the person's.
+- A ban lasts 1 to 7 days or until lifted.
+- A banned account cannot log in and its existing sessions stop working at once. Its data and bookings are kept (bookings are not cancelled, and others can still invite it). Unbanning restores access. Admins cannot be banned or deleted. Deleting an account is permanent and cancels the bookings they host.
 - One active booking per sport, date and slot.
 - Only the host cancels a reservation or invites people to it; only the invitee answers an invitation.
 - Invitation expiry 1 hour, applied lazily by `expireOverdueInvitations()` (pending + `expiresAt` passed becomes `expired`, then the auto-cancel rule is checked for those bookings). More than 50% "no" (declined or expired) cancels the reservation.

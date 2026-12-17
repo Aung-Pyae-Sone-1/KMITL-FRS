@@ -2,6 +2,7 @@ export const runtime = "nodejs";
 
 import { NextResponse } from "next/server";
 import { requireAdmin } from "@/lib/auth";
+import { activeBanFilter } from "@/lib/ban";
 import { expireOverdueInvitations } from "@/lib/invitations";
 import Reservation from "@/models/Reservation";
 import User from "@/models/User";
@@ -44,7 +45,7 @@ export async function GET(req: Request) {
         },
       ]),
       User.aggregate([{ $group: { _id: "$role", total: { $sum: 1 } } }]),
-      User.countDocuments({ banned: true }),
+      User.countDocuments(activeBanFilter()),
     ]);
 
     type Group = { _id: string | null; active: number; cancelled: number };
@@ -64,7 +65,7 @@ export async function GET(req: Request) {
       sports: rows(bookings.sports),
       coworking: rows(bookings.coworking),
       timeSlots: rows(bookings.timeSlots),
-      cancelReasons: { host: reason("host"), declined: reason("declined"), unknown: reason(null) },
+      cancelReasons: { host: reason("host"), declined: reason("declined"), admin: reason("admin"), unknown: reason(null) },
       accounts: {
         total: roles.reduce((sum, r) => sum + r.total, 0),
         students: role("student"),

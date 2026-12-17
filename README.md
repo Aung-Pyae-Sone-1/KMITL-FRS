@@ -132,7 +132,8 @@ Open <http://localhost:3000>.
 ## What the app does
 
 - **Accounts:** register / log in with email and password, or with Google. Role is decided by email domain: `@kmitl.ac.th` = **student**, anything else = **user**. A third role, **admin**, exists only for the account created by `npm run seed:demo`; it cannot be obtained by signing up. The server keeps you logged in with an httpOnly `session` cookie (7 days). New accounts stop being created once `MAX_USERS` users exist (if set).
-- **Admin:** an admin sees booking statistics (**Stats** in the header) and can ban or unban accounts through `POST /api/admin/users/ban` (no button for it yet).
+- **Admin:** an admin has an **Admin** page (link in the header) with booking statistics, a user list (search, details, delete) and a list of cancellations with their reasons. Accounts can be banned for 1 day to 1 week, or until the admin lifts the ban.
+- **Cancelling:** a reason is required. There is no penalty; only the admin sees how often people cancel.
 - **Demo accounts:** 7 accounts created by `npm run seed:demo` (6 students and 1 visitor), enough to demo invitations and the decline rule.
 - **Demo accounts on the login page:** a plain green **Demo guide** link in the top right corner opens `/guide`.
 - **Guide page (`/guide`):** lists the 7 demo accounts and roles, each account's password (the text before the @ in its email), a warning about the sign-up limit (flooding protection), and what to try. The login page has a link to it at the top.

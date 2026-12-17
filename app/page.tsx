@@ -10,7 +10,7 @@ import { LogOut, ChevronLeft } from "lucide-react";
 import { ProfilePage } from "./ui/profile_page";
 import { useNotify } from "./ui/notifications";
 import { InvitationsPage } from "./ui/invitations-page";
-import { AdminStats } from "./ui/admin-stats";
+import { AdminPage } from "./ui/admin-page";
 
 type UserRole = "student" | "user" | "admin";
 
@@ -36,7 +36,7 @@ export default function Home() {
   const [showInvites, setShowInvites] = useState(false);
   const [showSummary, setShowSummary] = useState(false);
   const [showProfile, setShowProfile] = useState(false);
-  const [showStats, setShowStats] = useState(false); // admin only
+  const [showAdmin, setShowAdmin] = useState(false); // admin only
 
   // --- Logic & Effects (Kept exactly as you had them) ---
   // On page load, ask the server who we are (the login lives in an httpOnly cookie).
@@ -106,14 +106,18 @@ export default function Home() {
     setShowSummary(false);
     setShowInvites(false);
     setShowProfile(false);
-    setShowStats(false);
+    setShowAdmin(false);
     setIsLoggedIn(false);
     setCurrentUser(null);
   };
 
-  const handleCancelReservation = async (id: string) => {
+  const handleCancelReservation = async (id: string, reason: string) => {
     try {
-      const res = await fetch(`/api/reservation?id=${id}`, { method: 'DELETE' });
+      const res = await fetch(`/api/reservation?id=${id}`, {
+        method: 'DELETE',
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ reason }),
+      });
       const data = await res.json();
       if (!res.ok) {
         notify(data.message || "Failed to cancel reservation", "error");
@@ -147,15 +151,15 @@ export default function Home() {
         <div className="max-w-6xl mx-auto px-3 sm:px-6 py-4 flex justify-between items-center gap-2">
           
           {/* LEFT SECTION: Back Button & Logo */}
-          <div className={`flex items-center relative sm:min-w-[150px] shrink-0 ${(activeCategory || showSummary || showProfile || showInvites || showStats) ? "min-w-[44px]" : ""}`}>
-            {(activeCategory || showSummary || showProfile || showInvites || showStats) && (
+          <div className={`flex items-center relative sm:min-w-37.5 shrink-0 ${(activeCategory || showSummary || showProfile || showInvites || showAdmin) ? "min-w-11" : ""}`}>
+            {(activeCategory || showSummary || showProfile || showInvites || showAdmin) && (
               <button
                 onClick={() => {
                   setActiveCategory(null);
                   setShowSummary(false);
                   setShowProfile(false);
                   setShowInvites(false);
-                  setShowStats(false);
+                  setShowAdmin(false);
                 }}
                 aria-label="Back" className="absolute left-0 inline-flex items-center gap-2 rounded-xl border border-blue-100 bg-blue-50 px-2.5 sm:px-3 py-1.5 text-sm font-black text-[#0070f3] shadow-sm transition-all hover:bg-blue-100 hover:scale-105 active:scale-95 z-10"
               >
@@ -164,7 +168,7 @@ export default function Home() {
             )}
             
             <h1 className={`text-base sm:text-xl font-black text-gray-900 tracking-tight transition-all duration-300 ${
-              (activeCategory || showSummary || showProfile || showInvites || showStats) ? 'opacity-0 md:opacity-100 md:ml-24' : 'ml-0'
+              (activeCategory || showSummary || showProfile || showInvites || showAdmin) ? 'opacity-0 md:opacity-100 md:ml-24' : 'ml-0'
             }`}>
               KMITL<span className="text-[#0070f3] hidden min-[420px]:inline"> Reserve</span>
             </h1>
@@ -172,19 +176,19 @@ export default function Home() {
 
           {/* RIGHT SECTION: Navigation Actions */}
           <div className="flex items-center gap-1 sm:gap-3 min-w-0">
-            {/* Statistics: shown to admins only */}
+            {/* Admin area: shown to admins only */}
             {currentUser?.role === "admin" && (
               <button
-                onClick={() => { setShowStats(true); setShowSummary(false); setShowProfile(false); setShowInvites(false); setActiveCategory(null); }}
-                className={`whitespace-nowrap px-1 py-1 text-[13px] sm:text-sm font-bold text-orange-500 underline-offset-4 transition-colors hover:text-orange-400 hover:underline ${showStats ? "underline" : ""}`}
+                onClick={() => { setShowAdmin(true); setShowSummary(false); setShowProfile(false); setShowInvites(false); setActiveCategory(null); }}
+                className={`whitespace-nowrap px-1 py-1 text-[13px] sm:text-sm font-bold text-orange-500 underline-offset-4 transition-colors hover:text-orange-400 hover:underline ${showAdmin ? "underline" : ""}`}
               >
-                Stats
+                Admin
               </button>
             )}
 
             {/* Invites: plain orange text link to the Invitations page; the number counts invites still waiting */}
             <button
-              onClick={() => { setShowInvites(true); setShowSummary(false); setShowProfile(false); setShowStats(false); setActiveCategory(null); }}
+              onClick={() => { setShowInvites(true); setShowSummary(false); setShowProfile(false); setShowAdmin(false); setActiveCategory(null); }}
               className={`whitespace-nowrap px-1 py-1 text-[13px] sm:text-sm font-bold text-orange-500 underline-offset-4 transition-colors hover:text-orange-400 hover:underline ${showInvites ? "underline" : ""}`}
             >
               Invites{pendingInviteCount > 0 ? ` (${pendingInviteCount})` : ""}
@@ -192,7 +196,7 @@ export default function Home() {
 
             {/* Reservations: plain orange text link */}
             <button
-              onClick={() => { setShowSummary(true); setShowProfile(false); setShowInvites(false); setShowStats(false); setActiveCategory(null); }}
+              onClick={() => { setShowSummary(true); setShowProfile(false); setShowInvites(false); setShowAdmin(false); setActiveCategory(null); }}
               className={`whitespace-nowrap px-1 py-1 text-[13px] sm:text-sm font-bold text-orange-500 underline-offset-4 transition-colors hover:text-orange-400 hover:underline ${showSummary ? "underline" : ""}`}
             >
               Reservations ({reservations.length})
@@ -200,7 +204,7 @@ export default function Home() {
             
             {/* Profile Button */}
             <button 
-              onClick={() => { setShowProfile(true); setShowSummary(false); setShowInvites(false); setShowStats(false); setActiveCategory(null); }}
+              onClick={() => { setShowProfile(true); setShowSummary(false); setShowInvites(false); setShowAdmin(false); setActiveCategory(null); }}
               className={`group flex items-center gap-2 p-1 pr-3 rounded-full border transition-all active:scale-95 ${
                 showProfile 
                   ? 'border-blue-500 bg-blue-50 ring-2 ring-blue-100' 
@@ -245,8 +249,8 @@ export default function Home() {
 
       {/* DYNAMIC CONTENT SWITCHER */}
       <main className="animate-in fade-in duration-500">
-        {showStats && currentUser?.role === "admin" ? (
-          <AdminStats />
+        {showAdmin && currentUser?.role === "admin" ? (
+          <AdminPage />
         ) : showProfile ? (
           <div className="py-8">
             <ProfilePage user={currentUser!} reservationCount={reservations.length} onBack={() => setShowProfile(false)} onUpdateUser={setCurrentUser} />
@@ -303,7 +307,7 @@ function CategoryCard({
   title: string; desc: string; icon: string; bgColor: string; onClick: () => void;
 }) {
   return (
-    <div onClick={onClick} className="glass-panel p-8 rounded-[2rem] hover:shadow-xl hover:translate-y-[-4px] transition-all cursor-pointer border border-gray-50 group">
+    <div onClick={onClick} className="glass-panel p-8 rounded-4xl hover:shadow-xl hover:-translate-y-1 transition-all cursor-pointer border border-gray-50 group">
       <div className={`${bgColor} w-12 h-12 rounded-2xl flex items-center justify-center text-white text-xl mb-6 shadow-lg group-hover:scale-110 transition-transform`}>
         {icon}
       </div>

@@ -3,6 +3,7 @@ import bcrypt from "bcrypt";
 
 import connectDB from "@/lib/mongodb";
 import User from "@/models/User";
+import { banMessage, clearExpiredBan, isBanActive } from "@/lib/ban";
 import { resolveRole } from "@/lib/user-role";
 import { createSessionToken, setSessionCookie } from "@/lib/auth";
 import { LIMITS, getClientIp, hit, keyPart, refund, reset, tooManyRequests } from "@/lib/rate-limit";
@@ -46,9 +47,10 @@ export async function POST(req: Request) {
     await Promise.all([reset(emailKey), refund(ipKey)]);
 
     // Checked only AFTER the password matched, so a stranger cannot find out which emails are banned.
-    if (user.banned) {
-      return NextResponse.json({ message: "This account has been banned." }, { status: 403 });
+    if (isBanActive(user)) {
+      return NextResponse.json({ message: banMessage(user) }, { status: 403 });
     }
+    await clearExpiredBan(user._id, user);
 
     const role = resolveRole(user.role, user.email);
     if (user.role !== role) {

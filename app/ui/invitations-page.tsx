@@ -62,7 +62,7 @@ export function InvitationsPage({ invites, onChanged }: { invites: any[]; onChan
               <h3 className="text-lg font-black text-gray-900">{inv.sport || inv.facility || "Booking"}</h3>
               {kind === "accepted" && <Tag color="text-green-500">Accepted</Tag>}
               {kind === "declined" && <Tag color="text-red-400">{expired ? "Expired" : "Declined"}</Tag>}
-              {bookingCancelled && <Tag color="text-gray-400">Booking cancelled</Tag>}
+              {bookingCancelled && <Tag color="text-gray-400">{inv.cancelReason === "admin" ? "Removed by admin" : "Booking cancelled"}</Tag>}
             </div>
             <p className="text-xs font-medium text-gray-500">
               Invited by <span className="font-bold text-gray-700">{inv.senderName || inv.hostName}</span>

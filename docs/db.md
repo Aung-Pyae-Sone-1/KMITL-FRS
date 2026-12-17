@@ -17,6 +17,7 @@ Mongoose runs in **strict mode** (default): any field not in a schema is silentl
 | `role` | `"student"`, `"user"` or `"admin"`, default `"user"` | `student`/`user` is set from the email domain by `lib/user-role.ts` (`@kmitl.ac.th` → student) and refreshed at login. `admin` is only created by `npm run seed:demo` and is never overwritten by that refresh |
 | `banned` | Boolean, default `false` | Set and cleared by an admin (`POST /api/admin/users/ban`). A banned account cannot log in or use its session, and keeps all its data |
 | `bannedAt` | Date | When the ban was set; removed on unban |
+| `bannedUntil` | Date | When a timed ban ends by itself; empty = until an admin lifts it. Banned right now = `banned` and (no `bannedUntil` or it is in the future) |
 | `password` | String | **bcrypt hash**. Absent for Google-only accounts |
 | `image` | String | Google picture URL, `/avatars/<file>` path, or `/default_profile.png`. `npm run seed:demo` sets the default picture on every demo account that has none (uploaded pictures are kept) |
 | `dob` | Date | |
@@ -49,7 +50,9 @@ One collection holds both kinds of booking. `type` tells them apart.
 | `facility`, `unit`, `userName` | String | Co-working only: display text (`Open Tables (HM-605)`, `Table 3`, the host's name) |
 | `status` | `"active"` or `"cancelled"`, default `"active"` | Cancel = soft delete |
 | `cancelledAt` | Date | Set on cancel |
-| `cancelReason` | `"host"`, `"declined"` or null | Why it was cancelled: the host did it, or too many invitees said no / did not answer. Old cancelled bookings have null (shown as plain "Cancelled") |
+| `cancelReason` | `"host"`, `"declined"`, `"admin"` or null | Why it was cancelled: the host did it, or too many invitees said no / did not answer. Old cancelled bookings have null (shown as plain "Cancelled"). `"admin"` = an admin deleted the host's account (those bookings also have `hostEmail` emptied) |
+| `cancelNote` | String, max 300 | The reason the host typed. Older cancellations have none ("No reason recorded") |
+| `cancelledBy` | ObjectId → User | Who cancelled, taken from the login (host cancellations only) |
 | `createdAt`, `updatedAt` | Date | automatic |
 
 **Unique indexes (double-booking protection, updated 2026-12-15).** Both are *partial*: they only look at documents that are `status: "active"`, so a cancelled booking frees its slot.
