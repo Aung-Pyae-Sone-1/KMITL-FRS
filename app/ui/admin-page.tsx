@@ -4,9 +4,10 @@ import { useState } from "react";
 import { AdminStats } from "./admin-stats";
 import { AdminUsers } from "./admin-users";
 import { AdminCancellations } from "./admin-cancellations";
+import { AdminActivity } from "./admin-activity";
 
-// The admin area: one header link, three tabs.
-const TABS = { stats: "Statistics", users: "Users", cancellations: "Cancellations" } as const;
+// The admin area: one header link, four tabs.
+const TABS = { stats: "Statistics", users: "Users", cancellations: "Cancellations", activity: "Activity" } as const;
 export function AdminPage() {
   const [tab, setTab] = useState<keyof typeof TABS>("stats");
 
@@ -29,6 +30,7 @@ export function AdminPage() {
       {tab === "stats" && <AdminStats />}
       {tab === "users" && <AdminUsers />}
       {tab === "cancellations" && <AdminCancellations />}
+      {tab === "activity" && <AdminActivity />}
     </div>
   );
 }

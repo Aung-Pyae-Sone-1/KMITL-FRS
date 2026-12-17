@@ -73,6 +73,17 @@ If two people click at the same moment, MongoDB lets one in and rejects the othe
 | `expiresAt` | Date | now + 1 hour |
 | `createdAt`, `updatedAt` | Date | automatic |
 
+## `adminactions` (model `AdminAction`)
+The admin's logbook. Emails are stored as text, so a line survives the deletion of the account (the deleted email is kept here on purpose).
+
+| Field | Type | Notes |
+|---|---|---|
+| `adminEmail` | String | Who did it |
+| `action` | `"ban"`, `"unban"` or `"delete"` | |
+| `targetEmail` | String | The account affected |
+| `detail` | String | Ban length, or bookings cancelled by a delete |
+| `createdAt` | Date | When |
+
 ## Relationships
 
 ```

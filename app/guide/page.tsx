@@ -15,6 +15,7 @@ const demoUsers = [
   { email: "student5@kmitl.ac.th", name: "Demo Student 5", role: "Student" },
   { email: "student6@kmitl.ac.th", name: "Demo Student 6", role: "Student" },
   { email: "visitor@example.com", name: "Demo Visitor", role: "User" },
+  { email: "demoadmin@kmitl.ac.th", name: "Demo Admin", role: "Admin" },
 ].map((u) => ({ ...u, password: u.email.split("@")[0] })); // password = the part before the @ (matches scripts/seed-demo.js)
 
 export default function GuidePage() {
@@ -43,7 +44,7 @@ export default function GuidePage() {
           <ul className="mt-2 list-disc space-y-1 pl-5 text-sm">
             <li>
               {hasLimit
-                ? `The system stops creating accounts once ${maxUsers} users exist in total (the 7 demo accounts count).`
+                ? `The system stops creating accounts once ${maxUsers} users exist in total (the 8 demo accounts count).`
                 : "The project owner can cap the total number of accounts (setting MAX_USERS). Once the cap is reached, sign-up and first-time Google login are refused."}
             </li>
             <li>
@@ -59,7 +60,7 @@ export default function GuidePage() {
         <section className="glass-panel rounded-2xl p-6">
           <h2 className="text-lg font-bold">Demo accounts</h2>
           <p className="mt-1 text-sm" style={muted}>
-            Seven accounts exist for testing (created by <code>npm run seed:demo</code>). Each password is the first part of its email, the text before the @.
+            These accounts are for testing (created by <code>npm run seed:demo</code>). Each password is the first part of its email, the text before the @.
           </p>
 
           <div className="mt-4 overflow-x-auto">
@@ -99,7 +100,19 @@ export default function GuidePage() {
             <li>
               <b>User</b>: any other email. Can book sports and open co-working tables, but <b>not</b> private rooms.
             </li>
+            <li>
+              <b>Admin</b>: sees statistics and cancellations, and can ban or delete accounts. Nobody can sign up as admin.
+            </li>
           </ul>
+        </section>
+
+        <section className="glass-panel rounded-2xl p-6">
+          <h2 className="text-lg font-bold">What the admin can do</h2>
+          <p className="mt-2 text-sm">
+            Log in as <code>demoadmin@kmitl.ac.th</code> and open <b>Admin</b> in the header: booking statistics; a user list where an account
+            can be banned (1 day to 1 week, or until the admin lifts it), have its ban lifted, or be deleted for good; everyone&rsquo;s
+            cancellations with their reasons; and a log of admin actions. Everyone else must give a reason when they cancel a booking.
+          </p>
         </section>
 
         <section className="glass-panel rounded-2xl p-6">
@@ -111,14 +124,14 @@ export default function GuidePage() {
               (you plus 3). Football and Volleyball need 6, Table Tennis needs 2.
             </li>
             <li>
-              <b>Answer the invitations.</b> Open a second private/incognito window, log in as an invited student, and open My Reservations to
+              <b>Answer the invitations.</b> Open a second private/incognito window, log in as an invited student, and open <b>Invites</b> to
               accept or decline. Invitations expire after 1 hour. If more than half of the invitations are declined, the reservation is cancelled automatically.
             </li>
             <li>
               <b>Co-working.</b> Reserve a table or a room in the HM or KLLC hub. Try a <b>private room</b> as <code>visitor@example.com</code> and see it refused.
             </li>
             <li>
-              <b>Cancel</b> a reservation from My Reservations (only the host can). There is no penalty; the slot becomes free again.
+              <b>Cancel</b> a reservation from My Reservations (only the host can). You are asked for a reason. There is no penalty; the slot becomes free again.
             </li>
             <li>
               <b>Refresh the page</b>: you stay logged in. Use Logout to end the session.

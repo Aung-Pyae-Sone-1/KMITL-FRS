@@ -3,6 +3,7 @@ export const runtime = "nodejs";
 import { NextResponse } from "next/server";
 import { requireAdmin } from "@/lib/auth";
 import User from "@/models/User";
+import { logAdminAction } from "@/lib/admin-log";
 import { isBanActive, MAX_BAN_DAYS } from "@/lib/ban";
 
 const fail = (message: string, status: number) => NextResponse.json({ message }, { status });
@@ -48,7 +49,14 @@ export async function POST(req: Request) {
 
     const user = await User.findByIdAndUpdate(userId, change, { returnDocument: "after" })
       .select("name email banned bannedAt bannedUntil")
-      .lean();
+      .lean<{ email?: string }>();
+
+    await logAdminAction({
+      adminEmail: gate.admin.email,
+      action: banned ? "ban" : "unban",
+      targetEmail: user?.email || "",
+      detail: !banned ? "" : days ? `${days} day${days === 1 ? "" : "s"}` : "until lifted",
+    });
 
     return NextResponse.json({ message: banned ? (days ? `Account banned for ${days} day${days === 1 ? "" : "s"}.` : "Account banned.") : "Ban lifted.", user });
   } catch (error) {

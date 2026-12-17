@@ -8,6 +8,7 @@ import { isBanActive } from "@/lib/ban";
 import Invitation from "@/models/Invitation";
 import Reservation from "@/models/Reservation";
 import User from "@/models/User";
+import { logAdminAction } from "@/lib/admin-log";
 
 const fail = (message: string, status: number) => NextResponse.json({ message }, { status });
 
@@ -125,6 +126,12 @@ export async function DELETE(req: Request) {
     }
 
     await User.deleteOne({ _id: target._id });
+    await logAdminAction({
+      adminEmail: gate.admin.email,
+      action: "delete",
+      targetEmail: target.email || "",
+      detail: `${ownIds.length} booking${ownIds.length === 1 ? "" : "s"} cancelled`,
+    });
 
     return NextResponse.json({
       message: "Account deleted.",
