@@ -52,17 +52,25 @@ KMITL-FRS/
 
 You only need [Docker Desktop](https://www.docker.com/products/docker-desktop/), open and running. In the project folder:
 
+**1.** Create the secret key that signs logins (once):
+
 ```bash
 echo "JWT_SECRET=$(openssl rand -hex 32)" > .env
 ```
+
+**2.** Build and start the app and its database:
 
 ```bash
 docker compose up --build -d
 ```
 
+**3.** Create the demo accounts:
+
 ```bash
 docker compose exec app npm run seed:demo
 ```
+
+**4.** (Optional) Add sample bookings and cancellations:
 
 ```bash
 docker compose exec app npm run seed:bookings

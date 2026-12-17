@@ -347,7 +347,7 @@ export function Login({ onLogin }: LoginProps) {
             </div>
 
             {googleClientId ? (
-              <div ref={googleBox} className="flex min-h-11 w-full justify-center [color-scheme:light]" />
+              <div ref={googleBox} className="flex min-h-11 w-full justify-center scheme-light" />
             ) : (
               <button type="button" onClick={() => notify("Google Client ID is not configured.", "error")} className="w-full py-3 border border-gray-300 text-gray-700 rounded-lg font-bold flex items-center justify-center gap-2 hover:bg-gray-50 transition-colors">
                 <Chrome className="w-5 h-5 text-red-500" />
