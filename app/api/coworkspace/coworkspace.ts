@@ -3,7 +3,8 @@ import connectDB from "@/lib/mongodb";
 import Reservation from "@/models/Reservation";
 import User from "@/models/User";
 import { getRoleFromEmail } from "@/lib/user-role";
-import { getSessionUser, unauthorized } from "@/lib/auth";
+import { parseSlot } from "@/lib/booking-date";
+import { getSessionUser, unauthorized, refuseAdmin } from "@/lib/auth";
 
 type HubId = "HM" | "KLLC";
 
@@ -17,7 +18,7 @@ type SpaceConfig = {
 };
 
 const spaceConfigs: SpaceConfig[] = [
-  { id: "hm-private-room", hub: "HM", name: "Private Room", location: "HM", totalUnits: 2, unitLabel: "Room" },
+  { id: "hm-private-room", hub: "HM", name: "Private Room", location: "HM-605", totalUnits: 2, unitLabel: "Room" },
   { id: "hm-605-table", hub: "HM", name: "Open Tables", location: "HM-605", totalUnits: 12, unitLabel: "Table" },
   { id: "hm-7f-table", hub: "HM", name: "Open Tables", location: "HM 7th Floor", totalUnits: 6, unitLabel: "Table" },
   { id: "kllc-meeting-room", hub: "KLLC", name: "Meeting Room", location: "KLLC", totalUnits: 2, unitLabel: "Room" },
@@ -25,38 +26,29 @@ const spaceConfigs: SpaceConfig[] = [
   { id: "kllc-game-room", hub: "KLLC", name: "Game Room", location: "KLLC", totalUnits: 1, unitLabel: "Room" },
 ];
 
-type CreateCoworkingPayload = {
-  hostName?: string;
-  hostEmail?: string;
-  userName?: string;
-  hub?: string;
-  spaceId?: string;
-  unitNumber?: number;
-  date?: string;
-  time?: string;
-};
-
-function parsePayload(body: unknown): CreateCoworkingPayload {
+function parsePayload(body: unknown): Record<string, unknown> {
   if (!body || typeof body !== "object") return {};
-  return body as CreateCoworkingPayload;
+  return body as Record<string, unknown>;
 }
 
 export async function createCoworkingReservation(req: Request) {
   try {
-    const session = getSessionUser(req);
+    const session = await getSessionUser(req);
     if (!session) return unauthorized();
+    const refused = refuseAdmin(session);
+    if (refused) return refused;
 
     await connectDB();
-    const body = parsePayload(await req.json());
+    const body = parsePayload(await req.json().catch(() => null));
 
     // The host is always the logged-in user, never taken from the request body.
-    const hostName = session.name.trim() || (body.hostName || "").trim() || session.email;
+    const hostName = session.name.trim() || session.email;
     const hostEmail = session.email;
-    const hub = (body.hub || "").trim().toUpperCase();
-    const spaceId = (body.spaceId || "").trim();
+    const hub = String(body.hub || "").trim().toUpperCase();
+    const spaceId = String(body.spaceId || "").trim();
     const unitNumber = Number(body.unitNumber);
-    const date = (body.date || "").trim();
-    const time = (body.time || "").trim();
+    const date = String(body.date || "").trim();
+    const time = String(body.time || "").trim();
 
     if (!hostName || !hostEmail || !hub || !spaceId || !Number.isInteger(unitNumber) || !date || !time) {
       return NextResponse.json({ message: "Missing required fields." }, { status: 400 });
@@ -89,13 +81,18 @@ export async function createCoworkingReservation(req: Request) {
       return NextResponse.json({ message: `Unit must be between 1 and ${config.totalUnits}.` }, { status: 400 });
     }
 
+    const slot = parseSlot(date, time);
+    if ("error" in slot) {
+      return NextResponse.json({ message: slot.error }, { status: 400 });
+    }
+
     const conflict = await Reservation.findOne({
       type: "coworking",
       hub,
       spaceId,
       unitNumber,
       date,
-      timeSlot: time,
+      timeSlot: { $in: slot.both },
       status: { $ne: "cancelled" },
     }).lean();
 
@@ -110,7 +107,7 @@ export async function createCoworkingReservation(req: Request) {
       hostEmail,
       userName: hostName,
       date,
-      timeSlot: time,
+      timeSlot: slot.time,
       hub,
       facility: `${config.name} (${config.location})`,
       unit: `${config.unitLabel} ${unitNumber}`,
@@ -121,9 +118,9 @@ export async function createCoworkingReservation(req: Request) {
     });
 
     return NextResponse.json(reservation, { status: 201 });
-  } catch (error: any) {
+  } catch (error) {
     // The database's unique index caught a simultaneous double booking.
-    if (error?.code === 11000) {
+    if ((error as { code?: number }).code === 11000) {
       return NextResponse.json({ message: "That unit is already booked for this slot." }, { status: 409 });
     }
     console.error("CREATE_COWORKSPACE_ERROR:", error);
@@ -133,7 +130,7 @@ export async function createCoworkingReservation(req: Request) {
 
 export async function getCoworkingReservations(req: Request) {
   try {
-    if (!getSessionUser(req)) return unauthorized();
+    if (!(await getSessionUser(req))) return unauthorized();
 
     await connectDB();
     const { searchParams } = new URL(req.url);
@@ -149,9 +146,9 @@ export async function getCoworkingReservations(req: Request) {
     if (time) query.timeSlot = time;
     if (spaceId) query.spaceId = spaceId;
 
-    // hostEmail is left out: this list is for availability, not for reading other people's emails.
+    // Only what is needed to show which units are free: no names or emails of other people.
     const reservations = await Reservation.find(query)
-      .select("-hostEmail")
+      .select("hub spaceId unitNumber date timeSlot")
       .sort({ createdAt: -1 })
       .lean();
 

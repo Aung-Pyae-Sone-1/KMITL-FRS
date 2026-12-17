@@ -1,18 +1,23 @@
 import { NextResponse } from "next/server";
 import connectDB from "@/lib/mongodb";
 import User from "@/models/User";
-import { getSessionUser, unauthorized } from "@/lib/auth";
+import { getSessionUser, unauthorized, refuseAdmin } from "@/lib/auth";
 
 // Only these profile fields can be changed by the user. Never add role, email or password here.
 const EDITABLE_FIELDS = ["name", "dob", "address", "phoneNumber", "gender"] as const;
 
 export async function PATCH(req: Request) {
   try {
-    const session = getSessionUser(req);
+    const session = await getSessionUser(req);
     if (!session) return unauthorized();
+    const refused = refuseAdmin(session);
+    if (refused) return refused;
 
     await connectDB();
-    const body = await req.json();
+    const body = await req.json().catch(() => null);
+    if (!body || typeof body !== "object") {
+      return NextResponse.json({ error: "Invalid request" }, { status: 400 });
+    }
 
     const updateData: Record<string, unknown> = {};
     for (const field of EDITABLE_FIELDS) {
@@ -37,6 +42,10 @@ export async function PATCH(req: Request) {
     return NextResponse.json({ success: true, user: updatedUser });
   } catch (error) {
     console.error("USER_UPDATE_ERROR:", error);
+    const name = (error as Error).name;
+    if (name === "ValidationError" || name === "CastError") {
+      return NextResponse.json({ error: "One of the values is not valid." }, { status: 400 });
+    }
     return NextResponse.json({ error: "Update failed" }, { status: 500 });
   }
 }

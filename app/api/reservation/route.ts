@@ -3,11 +3,23 @@ import connectDB from "@/lib/mongodb";
 import Reservation from "@/models/Reservation";
 import Invitation from "@/models/Invitation";
 import User from "@/models/User";
-import { getSessionUser, unauthorized } from "@/lib/auth";
+import { getSessionUser, unauthorized, refuseAdmin } from "@/lib/auth";
 import { expireOverdueInvitations } from "@/lib/invitations";
+import { hasEnded, parseSlot } from "@/lib/booking-date";
+import { isValidObjectId } from "mongoose";
 
 // The server's own list of sports and how many players each needs (host included).
 // The browser shows the same numbers, but the server never trusts the browser for them.
+type Row = { _id: unknown; date: string; timeSlot: string };
+
+type ReceivedInvite = {
+  _id: unknown;
+  status: string;
+  expiresAt: Date;
+  sender: { name?: string } | null;
+  reservation: (Row & { status: string }) | null;
+};
+
 const SPORT_RULES: Record<string, { minParticipants: number }> = {
   Football: { minParticipants: 6 },
   Volleyball: { minParticipants: 6 },
@@ -17,8 +29,10 @@ const SPORT_RULES: Record<string, { minParticipants: number }> = {
 
 export async function GET(req: Request) {
   try {
-    const session = getSessionUser(req);
+    const session = await getSessionUser(req);
     if (!session) return unauthorized();
+    const refused = refuseAdmin(session);
+    if (refused) return refused;
 
     await connectDB();
     const { searchParams } = new URL(req.url);
@@ -37,7 +51,7 @@ export async function GET(req: Request) {
       }).select("timeSlot");
 
       return NextResponse.json({
-        slots: reservations.map((r) => r.timeSlot),
+        slots: reservations.map((r) => String(r.timeSlot).padStart(5, "0")),
       });
     }
 
@@ -52,28 +66,9 @@ export async function GET(req: Request) {
       });
     }
 
-    const ownedReservations = await Reservation.find({
-      hostEmail: user.email,
-      status: { $ne: "cancelled" },
-    }).lean();
-
-    const ownedWithInvites = await Promise.all(
-      ownedReservations.map(async (res: any) => {
-        const invites = await Invitation.find({ reservation: res._id })
-          .populate("receiver", "email")
-          .lean();
-
-        return {
-          ...res,
-          id: res._id.toString(),
-          role: "host",
-          invitationDetails: invites.map((i: any) => ({
-            email: i.receiver?.email || "Unknown",
-            status: i.status,
-          })),
-        };
-      }),
-    );
+    const ownedReservations = (
+      await Reservation.find({ hostEmail: user.email, status: { $ne: "cancelled" } }).lean<Row[]>()
+    ).filter((r) => !hasEnded(r.date, r.timeSlot));
 
     const receivedInvites = await Invitation.find({
       receiver: user._id,
@@ -82,27 +77,28 @@ export async function GET(req: Request) {
       .limit(50)
       .populate("sender", "name")
       .populate("reservation")
-      .lean();
+      .lean<ReceivedInvite[]>();
 
     const invitations = receivedInvites
       // Every answer state is returned (pending, accepted, declined, expired): the Invitations page
       // groups them. "expired" ones of a cancelled booking are just noise, so they are left out.
       .filter(
-        (inv: any) =>
+        (inv) =>
           inv.reservation &&
-          inv.sender &&
           !(inv.reservation.status === "cancelled" && (inv.status === "expired" || inv.status === "pending")),
       )
-      .map((inv: any) => ({
+      .flatMap((inv) => inv.reservation ? [{
         ...inv.reservation,
-        id: inv.reservation._id.toString(),
-        invitationId: inv._id.toString(),
-        senderName: inv.sender.name,
+        cancelNote: undefined, // the host's reason is not shown to the people they invited
+        cancelledBy: undefined,
+        id: String(inv.reservation._id),
+        invitationId: String(inv._id),
+        senderName: inv.sender?.name || "Deleted user", // the sender may have been deleted
         expiresAt: inv.expiresAt,
         status: inv.status, // the invitation's status (not the booking's)
         reservationStatus: inv.reservation.status,
         role: "invitee",
-      }));
+      }] : []);
 
     // Bookings I hosted that were cancelled (by me, or because too many invitees said no).
     // Newest first, last 20. Invitations of host-cancelled bookings are deleted, so only
@@ -113,61 +109,62 @@ export async function GET(req: Request) {
     })
       .sort({ cancelledAt: -1 })
       .limit(20)
-      .lean();
+      .lean<Row[]>();
 
-    const cancelled = await Promise.all(
-      cancelledReservations.map(async (res: any) => {
-        const invites = await Invitation.find({ reservation: res._id })
-          .populate("receiver", "email")
-          .lean();
-        return {
-          ...res,
-          id: res._id.toString(),
-          role: "host",
-          invitationDetails: invites.map((i: any) => ({
-            email: i.receiver?.email || "Unknown",
-            status: i.status,
-          })),
-        };
-      }),
-    );
+    // One query for the invitations of every booking shown, instead of one per booking.
+    const invites = await Invitation.find({
+      reservation: { $in: [...ownedReservations, ...cancelledReservations].map((r) => r._id) },
+    })
+      .populate("receiver", "email")
+      .lean<{ reservation: unknown; receiver: { email?: string } | null; status: string }[]>();
+    const asHost = (res: Row) => ({
+      ...res,
+      id: String(res._id),
+      role: "host",
+      invitationDetails: invites
+        .filter((i) => String(i.reservation) === String(res._id))
+        .map((i) => ({ email: i.receiver?.email || "Deleted user", status: i.status })),
+    });
+    const ownedWithInvites = ownedReservations.map(asHost);
+    const cancelled = cancelledReservations.map(asHost);
 
     return NextResponse.json({
       owned: ownedWithInvites,
       received: invitations,
       cancelled,
     });
-  } catch (error: any) {
-    return NextResponse.json(
-      {
-        owned: [],
-        received: [],
-        error: error.message,
-      },
-      { status: 500 },
-    );
+  } catch (error) {
+    console.error("GET_RESERVATION_ERROR:", error);
+    return NextResponse.json({ message: "Could not load reservations." }, { status: 500 });
   }
 }
 
 export async function POST(req: Request) {
   try {
-    const session = getSessionUser(req);
+    const session = await getSessionUser(req);
     if (!session) return unauthorized();
+    const refused = refuseAdmin(session);
+    if (refused) return refused;
 
     await connectDB();
-    const body = await req.json();
-    const { sport, date, timeSlot, invitees } = body;
+    const body = await req.json().catch(() => null);
+    const { sport, date, timeSlot, invitees } = body ?? {};
 
-    if (!sport || !date || !timeSlot) {
+    if (typeof sport !== "string" || !date || !timeSlot) {
       return NextResponse.json(
         { message: "Sport, date and time slot are required." },
         { status: 400 },
       );
     }
 
-    const rule = SPORT_RULES[sport];
+    const rule = Object.hasOwn(SPORT_RULES, sport) ? SPORT_RULES[sport] : null;
     if (!rule) {
       return NextResponse.json({ message: "Unknown sport." }, { status: 400 });
+    }
+
+    const slot = parseSlot(date, timeSlot);
+    if ("error" in slot) {
+      return NextResponse.json({ message: slot.error }, { status: 400 });
     }
 
     const user = await User.findById(session.id);
@@ -189,10 +186,10 @@ export async function POST(req: Request) {
           ),
         ).filter((e) => e && e !== user.email)
       : [];
-    const realInvitees = inviteEmails.length
-      ? await User.countDocuments({ email: { $in: inviteEmails } })
-      : 0;
-    if (1 + realInvitees < rule.minParticipants) {
+    const receivers = inviteEmails.length
+      ? await User.find({ email: { $in: inviteEmails }, role: { $ne: "admin" } }).select("email")
+      : [];
+    if (1 + receivers.length < rule.minParticipants) {
       return NextResponse.json(
         { message: `${sport} needs at least ${rule.minParticipants} players (you plus ${rule.minParticipants - 1} registered people).` },
         { status: 400 },
@@ -202,8 +199,8 @@ export async function POST(req: Request) {
     const existing = await Reservation.findOne({
       type: { $ne: "coworking" },
       sport,
-      date,
-      timeSlot,
+      date: slot.date,
+      timeSlot: { $in: slot.both },
       status: { $ne: "cancelled" }, // ยังไม่ถูกยกเลิก
     });
 
@@ -218,39 +215,65 @@ export async function POST(req: Request) {
     const reservation = await Reservation.create({
       type: "sports",
       sport,
-      date,
-      timeSlot,
+      date: slot.date,
+      timeSlot: slot.time,
       minParticipants: rule.minParticipants,
       hostName: user.name || user.email,
       hostEmail: user.email,
       status: "active",
     });
-    return NextResponse.json(reservation, { status: 201 });
-  } catch (error: any) {
+
+    // The invitations are made here, with the booking, so a booking can never be left without them.
+    try {
+      await Invitation.insertMany(
+        receivers.map((receiver) => ({ sender: user._id, receiver: receiver._id, reservation: reservation._id })),
+      );
+    } catch (error) {
+      await Invitation.deleteMany({ reservation: reservation._id });
+      await Reservation.deleteOne({ _id: reservation._id });
+      throw error;
+    }
+
+    // Addresses with no account (or an admin's) get no invitation; the host is told which.
+    const invited = new Set(receivers.map((r) => r.email));
+    return NextResponse.json(
+      { ...reservation.toObject(), notInvited: inviteEmails.filter((e) => !invited.has(e)) },
+      { status: 201 },
+    );
+  } catch (error) {
     // The database's unique index caught a simultaneous double booking.
-    if (error?.code === 11000) {
+    if ((error as { code?: number }).code === 11000) {
       return NextResponse.json(
         { message: "This time slot is already booked" },
         { status: 409 },
       );
     }
     console.error("POST_RESERVATION_ERROR:", error);
-    return NextResponse.json({ message: error.message }, { status: 500 });
+    return NextResponse.json({ message: "Could not save the reservation." }, { status: 500 });
   }
 }
 
 // --- ADDED DELETE METHOD ---
 export async function DELETE(req: Request) {
   try {
-    const session = getSessionUser(req);
+    const session = await getSessionUser(req);
     if (!session) return unauthorized();
+    const refused = refuseAdmin(session);
+    if (refused) return refused;
 
     await connectDB();
     const { searchParams } = new URL(req.url);
     const id = searchParams.get("id");
 
-    if (!id)
-      return NextResponse.json({ message: "ID required" }, { status: 400 });
+    if (!id || !isValidObjectId(id))
+      return NextResponse.json({ message: "A valid ID is required" }, { status: 400 });
+
+    // The host has to say why. Checked here too: the browser's check alone can be skipped.
+    const body = await req.json().catch(() => null);
+    const reason = typeof body?.reason === "string" ? body.reason.trim() : "";
+    if (reason.length < 3 || reason.length > 300) {
+      return NextResponse.json({ message: "Please give a reason (3 to 300 characters)." }, { status: 400 });
+    }
 
     const reservation = await Reservation.findById(id);
     if (!reservation) {
@@ -268,15 +291,22 @@ export async function DELETE(req: Request) {
       return NextResponse.json({ message: "Reservation already cancelled" }, { status: 200 });
     }
 
+    if (hasEnded(reservation.date, reservation.timeSlot)) {
+      return NextResponse.json({ message: "This booking is over and can no longer be cancelled." }, { status: 400 });
+    }
+
     await Reservation.findByIdAndUpdate(id, {
       status: "cancelled",
       cancelledAt: new Date(),
       cancelReason: "host",
+      cancelNote: reason,
+      cancelledBy: session.id, // taken from the login, never from the request
     });
     await Invitation.deleteMany({ reservation: id });
 
     return NextResponse.json({ message: "Canceled" }, { status: 200 });
-  } catch (error: any) {
-    return NextResponse.json({ message: error.message }, { status: 500 });
+  } catch (error) {
+    console.error("DELETE_RESERVATION_ERROR:", error);
+    return NextResponse.json({ message: "Could not cancel the reservation." }, { status: 500 });
   }
 }

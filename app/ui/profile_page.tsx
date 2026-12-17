@@ -3,7 +3,6 @@
 import { useState, useRef } from "react";
 import { useNotify } from "./notifications";
 import { 
-  ArrowLeft, 
   Camera, 
   Calendar, 
   MapPin, 
@@ -11,14 +10,26 @@ import {
   User as UserIcon, 
   Save, 
   X,
-  Loader2 
+  Loader2,
+  type LucideIcon,
 } from "lucide-react";
+import type { CurrentUser } from "@/lib/types";
+
+type ProfileForm = { name: string; dob: string; address: string; phoneNumber: string; gender: string };
 
 /**
  * 1. InfoRow Component 
  */
     
-    const InfoRow = ({ icon: Icon, label, name, value, isEditing, formData, setFormData }: any) => (
+    const InfoRow = ({ icon: Icon, label, name, value, isEditing, formData, setFormData }: {
+      icon: LucideIcon;
+      label: string;
+      name: keyof ProfileForm;
+      value?: string;
+      isEditing: boolean;
+      formData: ProfileForm;
+      setFormData: (data: ProfileForm) => void;
+    }) => (
     <div className="flex items-center gap-4 p-4 bg-gray-50 rounded-2xl border border-gray-100 transition-all">
         <div className="w-10 h-10 bg-white rounded-xl flex items-center justify-center text-blue-500 shadow-sm">
         <Icon size={20} />
@@ -64,7 +75,11 @@ import {
 /**
  * 2. Main ProfilePage Component
  */
-export function ProfilePage({ user, reservationCount, onBack, onUpdateUser }: any) {
+export function ProfilePage({ user, reservationCount, onUpdateUser }: {
+  user: CurrentUser;
+  reservationCount: number;
+  onUpdateUser: (user: CurrentUser) => void;
+}) {
   const notify = useNotify();
   const [isEditing, setIsEditing] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
@@ -104,7 +119,6 @@ export function ProfilePage({ user, reservationCount, onBack, onUpdateUser }: an
     try {
       const body = new FormData();
       body.append("avatar", avatarFile);
-      body.append("email", user.email);
       const res = await fetch("/api/user/upload-avatar", { method: "POST", body });
       if (res.ok) {
         const data = await res.json();
@@ -138,7 +152,6 @@ export function ProfilePage({ user, reservationCount, onBack, onUpdateUser }: an
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ 
-          email: user.email, // Required to find the user in DB
           ...formData 
         }),
       });
@@ -191,8 +204,9 @@ export function ProfilePage({ user, reservationCount, onBack, onUpdateUser }: an
               />
               <div className="relative group cursor-pointer" onClick={handleAvatarClick} title="Change profile picture">
                 <div className="w-32 h-32 rounded-3xl border-4 border-white bg-white overflow-hidden shadow-xl">
+                  {/* eslint-disable-next-line @next/next/no-img-element -- the picture can be any address, or a local preview */}
                   <img 
-                    src={avatarPreview ?? user.image ?? "/default_profile.png"} 
+                    src={avatarPreview || user.image || "/default_profile.png"} 
                     alt="Profile" 
                     className="w-full h-full object-cover" 
                   />
@@ -242,7 +256,7 @@ export function ProfilePage({ user, reservationCount, onBack, onUpdateUser }: an
             {/* Statistics */}
             <div className="flex justify-center mb-8">
               <div className="bg-blue-50 px-8 py-4 rounded-2xl border border-blue-100 text-center">
-                <p className="text-[10px] uppercase font-black text-blue-400 mb-1 tracking-widest">Total Bookings</p>
+                <p className="text-[10px] uppercase font-black text-blue-400 mb-1 tracking-widest">Upcoming Bookings</p>
                 <p className="text-3xl font-black text-[#0070f3]">{reservationCount}</p>
               </div>
             </div>

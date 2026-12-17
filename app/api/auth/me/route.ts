@@ -6,7 +6,7 @@ import { getSessionUser, unauthorized } from "@/lib/auth";
 // Who am I? Used by the browser on page load to restore the login.
 export async function GET(req: Request) {
   try {
-    const session = getSessionUser(req);
+    const session = await getSessionUser(req);
     if (!session) return unauthorized();
 
     await connectDB();

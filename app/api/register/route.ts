@@ -5,9 +5,10 @@ import bcrypt from "bcrypt";
 import connectDB from "@/lib/mongodb";
 import User from "@/models/User";
 import { getRoleFromEmail } from "@/lib/user-role";
+import { printVerificationLink, VERIFY_MESSAGE } from "@/lib/email-verification";
 import { checkSignupAllowed, createSessionToken, setSessionCookie } from "@/lib/auth";
 import { LIMITS, getClientIp, hit, tooManyRequests } from "@/lib/rate-limit";
-import { MIN_PASSWORD_LENGTH } from "@/lib/password-rules";
+import { passwordProblem } from "@/lib/password-rules";
 
 export async function POST(req: Request) {
   try {
@@ -19,11 +20,11 @@ export async function POST(req: Request) {
     );
     if (!ipHit.allowed) return tooManyRequests(ipHit.retryAfterSec);
 
-    const { name, email: rawEmail, password, confirmPassword } = await req.json();
+    const { name, email: rawEmail, password, confirmPassword } = (await req.json().catch(() => null)) ?? {};
     const email = typeof rawEmail === "string" ? rawEmail.trim().toLowerCase() : "";
 
     // ADDED: Validate all required fields including confirmation
-    if (!name || !email || !password || !confirmPassword) {
+    if (typeof name !== "string" || !name || !email || !password || !confirmPassword) {
       return NextResponse.json(
         { message: "Missing required fields" },
         { status: 400 }
@@ -31,11 +32,9 @@ export async function POST(req: Request) {
     }
 
     // The browser form checks the length too, but only this server check can be trusted.
-    if (typeof password !== "string" || password.length < MIN_PASSWORD_LENGTH) {
-      return NextResponse.json(
-        { message: `Password must be at least ${MIN_PASSWORD_LENGTH} characters.` },
-        { status: 400 }
-      );
+    const problem = typeof password === "string" ? passwordProblem(password) : "Invalid password.";
+    if (problem) {
+      return NextResponse.json({ message: problem }, { status: 400 });
     }
 
     // ADDED: Server-side password match check
@@ -63,16 +62,21 @@ export async function POST(req: Request) {
 
     const hashedPassword = await bcrypt.hash(password, 10);
 
+    const emailPending = getRoleFromEmail(email) === "student";
     const user = await User.create({
       name,
       email,
-      role: getRoleFromEmail(email),
+      role: "user",
+      emailPending,
       password: hashedPassword,
     });
+
+    if (emailPending) await printVerificationLink(req, user);
 
     const res = NextResponse.json(
       {
         message: "Account created successfully",
+        notice: emailPending ? VERIFY_MESSAGE : undefined,
         user: {
           _id: String(user._id),
           name: user.name,

@@ -3,7 +3,9 @@ import bcrypt from "bcrypt";
 
 import connectDB from "@/lib/mongodb";
 import User from "@/models/User";
-import { getRoleFromEmail } from "@/lib/user-role";
+import { banMessage, clearExpiredBan, isBanActive } from "@/lib/ban";
+import { resolveRole } from "@/lib/user-role";
+import { printVerificationLink, VERIFY_MESSAGE } from "@/lib/email-verification";
 import { createSessionToken, setSessionCookie } from "@/lib/auth";
 import { LIMITS, getClientIp, hit, keyPart, refund, reset, tooManyRequests } from "@/lib/rate-limit";
 
@@ -17,9 +19,9 @@ export async function POST(req: Request) {
     const ipHit = await hit(ipKey, LIMITS.loginPerIp.limit, LIMITS.loginPerIp.windowSec);
     if (!ipHit.allowed) return tooManyRequests(ipHit.retryAfterSec);
 
-    const { email, password } = await req.json();
+    const { email, password } = (await req.json().catch(() => null)) ?? {};
 
-    if (!email || !password) {
+    if (typeof email !== "string" || typeof password !== "string" || !email || !password) {
       return NextResponse.json({ message: "Missing fields" }, { status: 400 });
     }
 
@@ -45,14 +47,23 @@ export async function POST(req: Request) {
     // (the IP counter is NOT cleared, so logging into your own account cannot wipe it).
     await Promise.all([reset(emailKey), refund(ipKey)]);
 
-    const role = getRoleFromEmail(user.email);
+    // Checked only AFTER the password matched, so a stranger cannot find out which emails are banned.
+    if (isBanActive(user)) {
+      return NextResponse.json({ message: banMessage(user) }, { status: 403 });
+    }
+    await clearExpiredBan(user._id, user);
+
+    const role = resolveRole(user.role, user.email, user.emailPending);
     if (user.role !== role) {
       user.role = role;
       await user.save();
     }
 
+    if (user.emailPending) await printVerificationLink(req, user); // the old link may have expired
+
     const res = NextResponse.json({
       message: "Login success",
+      notice: user.emailPending ? VERIFY_MESSAGE : undefined,
       user: {
         _id: String(user._id),
         name: user.name || "",

@@ -2,18 +2,21 @@ import { NextResponse } from "next/server";
 import connectDB from "@/lib/mongodb";
 import Invitation from "@/models/Invitation";
 import Reservation from "@/models/Reservation";
-import { getSessionUser, unauthorized } from "@/lib/auth";
+import { isValidObjectId } from "mongoose";
+import { getSessionUser, unauthorized, refuseAdmin } from "@/lib/auth";
 import { cancelIfTooManyNo, expireOverdueInvitations } from "@/lib/invitations";
 
 export async function POST(req: Request) {
   try {
-    const session = getSessionUser(req);
+    const session = await getSessionUser(req);
     if (!session) return unauthorized();
+    const refused = refuseAdmin(session);
+    if (refused) return refused;
 
     await connectDB();
-    const { invitationId, response } = await req.json(); // response: 'accepted' | 'declined'
+    const { invitationId, response } = (await req.json().catch(() => null)) ?? {}; // response: 'accepted' | 'declined'
 
-    if (response !== "accepted" && response !== "declined") {
+    if ((response !== "accepted" && response !== "declined") || typeof invitationId !== "string" || !isValidObjectId(invitationId)) {
       return NextResponse.json({ message: "Invalid response" }, { status: 400 });
     }
 
@@ -42,6 +45,7 @@ export async function POST(req: Request) {
 
     return NextResponse.json({ message: "Response recorded" });
   } catch (err) {
+    console.error("INVITE_RESPOND_ERROR:", err);
     return NextResponse.json({ message: "Error" }, { status: 500 });
   }
 }

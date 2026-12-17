@@ -3,19 +3,22 @@ import connectDB from "@/lib/mongodb";
 import User from "@/models/User";
 import Invitation from "@/models/Invitation";
 import Reservation from "@/models/Reservation";
-import { getSessionUser, unauthorized } from "@/lib/auth";
+import { isValidObjectId } from "mongoose";
+import { getSessionUser, unauthorized, refuseAdmin } from "@/lib/auth";
 
 export async function POST(req: Request) {
   try {
-    const session = getSessionUser(req);
+    const session = await getSessionUser(req);
     if (!session) return unauthorized();
+    const refused = refuseAdmin(session);
+    if (refused) return refused;
 
     await connectDB();
 
-    const { email, reservationId } = await req.json();
+    const { email, reservationId } = (await req.json().catch(() => null)) ?? {};
 
-    if (!email || !reservationId) {
-      return NextResponse.json({ message: "Missing fields" }, { status: 400 });
+    if (typeof email !== "string" || !email || typeof reservationId !== "string" || !isValidObjectId(reservationId)) {
+      return NextResponse.json({ message: "Missing or invalid fields" }, { status: 400 });
     }
 
     // Only the host of an active reservation can invite people to it.
@@ -31,6 +34,10 @@ export async function POST(req: Request) {
     const receiver = await User.findOne({ email: String(email).trim().toLowerCase() });
     if (!receiver) {
       return NextResponse.json({ message: "Receiver user not found" }, { status: 404 });
+    }
+
+    if (receiver.role === "admin") {
+      return NextResponse.json({ message: "This user cannot be invited." }, { status: 403 });
     }
 
     // 2. Find the Sender by ID to get their name
@@ -60,8 +67,11 @@ export async function POST(req: Request) {
 
     return NextResponse.json({ message: "Invite sent successfully", invite }, { status: 201 });
 
-  } catch (err: any) {
+  } catch (err) {
+    if ((err as { code?: number }).code === 11000) {
+      return NextResponse.json({ message: "User already invited to this session" }, { status: 409 });
+    }
     console.error("INVITE_SEND_ERROR:", err);
-    return NextResponse.json({ message: "Server error", error: err.message }, { status: 500 });
+    return NextResponse.json({ message: "Server error" }, { status: 500 });
   }
 }

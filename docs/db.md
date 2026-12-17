@@ -14,7 +14,10 @@ Mongoose runs in **strict mode** (default): any field not in a schema is silentl
 |---|---|---|
 | `name` | String | |
 | `email` | String, unique, lower-cased and trimmed by the schema | Login identity. The session token carries the user id and email |
-| `role` | `"student"` or `"user"`, default `"user"` | Set from the email domain by `lib/user-role.ts` (`@kmitl.ac.th` → student). Refreshed at login |
+| `role` | `"student"`, `"user"` or `"admin"`, default `"user"` | `student`/`user` is set from the email domain by `lib/user-role.ts` (`@kmitl.ac.th` → student) and refreshed at login. `admin` is only created by `npm run seed:demo` and is never overwritten by that refresh |
+| `banned` | Boolean, default `false` | Set and cleared by an admin (`POST /api/admin/users/ban`). A banned account cannot log in or use its session, and keeps all its data |
+| `bannedAt` | Date | When the ban was set; removed on unban |
+| `bannedUntil` | Date | When a timed ban ends by itself; empty = until an admin lifts it. Banned right now = `banned` and (no `bannedUntil` or it is in the future) |
 | `password` | String | **bcrypt hash**. Absent for Google-only accounts |
 | `image` | String | Google picture URL, `/avatars/<file>` path, or `/default_profile.png`. `npm run seed:demo` sets the default picture on every demo account that has none (uploaded pictures are kept) |
 | `dob` | Date | |
@@ -22,7 +25,7 @@ Mongoose runs in **strict mode** (default): any field not in a schema is silentl
 | `gender` | `male | female | other | prefer-not-to-say`, default `prefer-not-to-say` | |
 | `createdAt`, `updatedAt` | Date | automatic |
 
-Not in the schema (so not stored): `studentId` (the sign-up form still has the box, the server ignores it).
+Added for account safety: `passwordChangedAt` (Date; logins made before it stop working), `emailPending` (Boolean; a student address not yet confirmed), `verifyTokenHash` and `verifyTokenExpiry` (`select: false`; removed once confirmed).
 
 Password reset fields (added 2026-12-15): `resetTokenHash` (String, SHA-256 of the reset token) and `resetTokenExpiry` (Date). Both are `select: false`, so normal queries never load or return them. They are removed when the password is reset.
 
@@ -38,7 +41,7 @@ One collection holds both kinds of booking. `type` tells them apart.
 | `hostName` | String, required | |
 | `hostEmail` | String, default `""` | The host's email (lower-case). Ownership checks compare it with the logged-in user. Links to the user **by text, not by id** |
 | `date` | String, required | `YYYY-MM-DD` |
-| `timeSlot` | String, required | e.g. `"6:00"` (sports) or `"06:00"` (co-working) |
+| `timeSlot` | String, required | e.g. `"06:00"`. Sports bookings made earlier may be `"6:00"`; the clash check treats both as one slot |
 | `participants` | [String], default `[]` | |
 | `minParticipants` | Number, default 2 | Set by the server from its own sport table (Football 6, Volleyball 6, Badminton 4, Table Tennis 2) |
 | `hub` | String | Co-working only: `HM` or `KLLC` |
@@ -47,7 +50,9 @@ One collection holds both kinds of booking. `type` tells them apart.
 | `facility`, `unit`, `userName` | String | Co-working only: display text (`Open Tables (HM-605)`, `Table 3`, the host's name) |
 | `status` | `"active"` or `"cancelled"`, default `"active"` | Cancel = soft delete |
 | `cancelledAt` | Date | Set on cancel |
-| `cancelReason` | `"host"`, `"declined"` or null | Why it was cancelled: the host did it, or too many invitees said no / did not answer. Old cancelled bookings have null (shown as plain "Cancelled") |
+| `cancelReason` | `"host"`, `"declined"`, `"admin"` or null | Why it was cancelled: the host did it, or too many invitees said no / did not answer. Old cancelled bookings have null (shown as plain "Cancelled"). `"admin"` = an admin deleted the host's account (those bookings also have `hostEmail` emptied) |
+| `cancelNote` | String, max 300 | The reason the host typed. Older cancellations have none ("No reason recorded") |
+| `cancelledBy` | ObjectId → User | Who cancelled, taken from the login (host cancellations only) |
 | `createdAt`, `updatedAt` | Date | automatic |
 
 **Unique indexes (double-booking protection, updated 2026-12-15).** Both are *partial*: they only look at documents that are `status: "active"`, so a cancelled booking frees its slot.
@@ -67,6 +72,24 @@ If two people click at the same moment, MongoDB lets one in and rejects the othe
 | `status` | `pending | accepted | declined | expired`, default `pending` | `expired` is set (a) lazily once `expiresAt` has passed while still `pending`, and (b) when the reservation is cancelled automatically. Expired counts as a "no" for the more-than-half rule |
 | `expiresAt` | Date | now + 1 hour |
 | `createdAt`, `updatedAt` | Date | automatic |
+
+**Indexes.** `invitations`: unique `reservation + receiver`; `receiver + createdAt`; `status + expiresAt`. `reservations` also has one on `hostEmail`. Before first starting with these, run `node scripts/check-duplicate-invitations.js`: duplicates would stop the unique index from being built.
+
+## `ratelimits` (`lib/rate-limit.ts`)
+One document per limit key: `{key, count, expiresAt}`. See docs/backend.md, "Rate limiting".
+
+## `adminactions` (model `AdminAction`)
+The admin's logbook. Emails are stored as text, so a line survives the deletion of the account (the deleted email is kept here on purpose).
+
+| Field | Type | Notes |
+|---|---|---|
+| `adminEmail` | String | Who did it |
+| `action` | `"ban"`, `"unban"` or `"delete"` | |
+| `targetEmail` | String | The account affected |
+| `detail` | String | Ban length, or bookings cancelled by a delete |
+| `createdAt` | Date | When |
+
+**Demo data.** `npm run seed:bookings` writes reservations and invitations with an extra field `demoSeed: true` (not in the models, used only by that script). Re-running it, or `-- --remove`, removes only those rows.
 
 ## Relationships
 

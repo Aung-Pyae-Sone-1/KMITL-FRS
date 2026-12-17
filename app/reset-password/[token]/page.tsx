@@ -43,7 +43,7 @@ export default function ResetPasswordPage() {
       const data = await res.json();
       notify(data.message, res.ok ? "success" : "error");
       if (res.ok) router.push("/");
-    } catch (err) {
+    } catch {
       notify("Something went wrong", "error");
     } finally {
       setLoading(false);

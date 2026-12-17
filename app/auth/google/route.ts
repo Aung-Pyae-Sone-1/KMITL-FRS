@@ -5,7 +5,8 @@ import { OAuth2Client } from "google-auth-library";
 
 import connectDB from "@/lib/mongodb";
 import User from "@/models/User";
-import { getRoleFromEmail } from "@/lib/user-role";
+import { banMessage, clearExpiredBan, isBanActive } from "@/lib/ban";
+import { getRoleFromEmail, resolveRole } from "@/lib/user-role";
 import { checkSignupAllowed, createSessionToken, setSessionCookie } from "@/lib/auth";
 import { LIMITS, getClientIp, hit, tooManyRequests } from "@/lib/rate-limit";
 
@@ -54,7 +55,20 @@ export async function POST(req: Request) {
 
     const email = payload.email.trim().toLowerCase();
     let user = await User.findOne({ email });
-    const role = getRoleFromEmail(email);
+    // A banned account stays banned: no cookie, and nothing about it is changed.
+    if (user && isBanActive(user)) {
+      return NextResponse.json({ message: banMessage(user) }, { status: 403 });
+    }
+    if (user) await clearExpiredBan(user._id, user);
+    // Google proves who owns the address. A password set while it was unproven may be someone
+    // else's, so it is removed (the owner can set one with "Forgot password").
+    if (user?.emailPending) {
+      user.emailPending = undefined;
+      user.password = undefined;
+      user.passwordChangedAt = new Date();
+      await user.save();
+    }
+    const role = user ? resolveRole(user.role, email) : getRoleFromEmail(email);
     if (!user) {
       const signup = await checkSignupAllowed();
       if (!signup.ok) {
