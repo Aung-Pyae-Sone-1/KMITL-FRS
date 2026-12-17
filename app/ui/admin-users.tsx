@@ -148,7 +148,7 @@ export function AdminUsers() {
           <table className="w-full text-left text-xs font-medium">
             <thead>
               <tr className="border-b border-gray-200 text-gray-500">
-                {["User", "Role", "Status", "Created", "Active bookings", "Cancels", ""].map((h) => (
+                {["User", "Role", "Status", "Created", "Upcoming bookings", "Cancels", ""].map((h) => (
                   <th key={h} className="px-3 py-3 font-black">{h}</th>
                 ))}
               </tr>
@@ -285,7 +285,7 @@ export function AdminUsers() {
               </p>
               <p className="mt-3 text-sm font-black text-gray-900">
                 {history.cancellationCount} cancellation{history.cancellationCount === 1 ? "" : "s"} · {history.hostedCount} booked in
-                total · {history.activeCount} active
+                total · {history.activeCount} upcoming
               </p>
               <div className="mt-3 max-h-64 overflow-y-auto">
                 <CancellationList items={history.cancellations} />
@@ -321,8 +321,8 @@ export function AdminUsers() {
             <h3 id="delete-dialog-title" className="text-xl font-black text-gray-900">Delete this account?</h3>
             <p className="mt-2 break-all text-sm font-bold text-gray-500">{deleting.email}</p>
             <p className="mt-2 text-xs font-bold text-gray-400">
-              Their {deleting.activeBookings} active booking{deleting.activeBookings === 1 ? "" : "s"} will be cancelled and
-              their invitations removed. This cannot be undone.
+              Their upcoming bookings ({deleting.activeBookings}) and any past ones will be marked cancelled, and their
+              invitations removed. This cannot be undone.
             </p>
             <div className="mt-6 flex gap-3">
               <button

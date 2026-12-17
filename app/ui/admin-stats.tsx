@@ -16,7 +16,9 @@ type Stats = {
 
 // Admin only. The header hides the link from other people, but the real lock is the server
 // (/api/admin/stats calls requireAdmin), so this page just shows whatever the server allows.
-export function AdminStats() {
+export function AdminStats({ period }: { period: "current" | "past" }) {
+  const past = period === "past";
+  const kept = past ? "completed" : "active"; // what a not-cancelled booking is called
   const [stats, setStats] = useState<Stats | null>(null);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
@@ -24,7 +26,7 @@ export function AdminStats() {
   const load = useCallback(async () => {
     setLoading(true);
     try {
-      const res = await fetch("/api/admin/stats");
+      const res = await fetch(`/api/admin/stats?period=${period}`);
       const data = await res.json();
       if (!res.ok) {
         setStats(null);
@@ -38,7 +40,7 @@ export function AdminStats() {
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [period]);
 
   useEffect(() => {
     load();
@@ -49,10 +51,10 @@ export function AdminStats() {
       <div className="glass-panel flex flex-wrap items-center justify-between gap-4 rounded-[2.5rem] p-8">
         <div>
           <h1 className="flex items-center gap-3 text-3xl font-black tracking-tight text-gray-900">
-            <BarChart3 size={28} /> Booking statistics
+            <BarChart3 size={28} /> {past ? "Past bookings" : "Current bookings"}
           </h1>
           <p className="mt-2 text-sm font-medium text-gray-500">
-            All bookings ever made. &quot;Active&quot; means not cancelled, past dates included.
+            {past ? "Bookings whose date has passed." : "Bookings dated today or later."}
           </p>
         </div>
         <button
@@ -69,25 +71,27 @@ export function AdminStats() {
 
       {stats && (
         <>
-          <div className="grid grid-cols-2 gap-4 md:grid-cols-4">
+          <div className={`grid grid-cols-2 gap-4 ${past ? "md:grid-cols-3" : "md:grid-cols-4"}`}>
             <Tile label="Total bookings" value={stats.totals.all} />
-            <Tile label="Active" value={stats.totals.active} />
+            <Tile label={past ? "Completed" : "Active"} value={stats.totals.active} />
             <Tile
               label="Cancelled"
               value={stats.totals.cancelled}
               note={stats.totals.all ? `${Math.round((stats.totals.cancelled / stats.totals.all) * 100)}% of all` : undefined}
             />
-            <Tile
-              label="Accounts"
-              value={stats.accounts.total}
-              note={`${stats.accounts.students} student, ${stats.accounts.users} user, ${stats.accounts.admins} admin, ${stats.accounts.banned} banned`}
-            />
+            {!past && (
+              <Tile
+                label="Accounts"
+                value={stats.accounts.total}
+                note={`${stats.accounts.students} student, ${stats.accounts.users} user, ${stats.accounts.admins} admin, ${stats.accounts.banned} banned`}
+              />
+            )}
           </div>
 
           <div className="grid gap-4 md:grid-cols-2">
-            <Bars title="Sports" rows={stats.sports} />
-            <Bars title="Co-working spaces" rows={stats.coworking} />
-            <Bars title="Time slots" rows={stats.timeSlots} />
+            <Bars title="Sports" rows={stats.sports} unit={kept} />
+            <Bars title="Co-working spaces" rows={stats.coworking} unit={kept} />
+            <Bars title="Time slots" rows={stats.timeSlots} unit={kept} />
             <Bars
               title="Why bookings were cancelled"
               unit="cancelled"
@@ -122,7 +126,7 @@ function Bars({ title, rows, unit = "active" }: { title: string; rows: Row[]; un
     <section className="glass-panel rounded-2xl p-6">
       <h2 className="mb-4 text-base font-black text-gray-900">{title}</h2>
       {rows.length === 0 ? (
-        <p className="text-xs font-medium text-gray-500">No data yet.</p>
+        <p className="text-xs font-medium text-gray-500">No bookings yet.</p>
       ) : (
         <ul className="space-y-3">
           {rows.map((r) => (

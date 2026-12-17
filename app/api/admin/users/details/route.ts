@@ -5,6 +5,7 @@ import { requireAdmin } from "@/lib/auth";
 import { isBanActive } from "@/lib/ban";
 import Reservation from "@/models/Reservation";
 import User from "@/models/User";
+import { todayInBangkok } from "@/lib/booking-date";
 
 const fail = (message: string, status: number) => NextResponse.json({ message }, { status });
 
@@ -30,7 +31,7 @@ export async function GET(req: Request) {
     const [hostedCount, activeCount, cancellationCount, cancellations] = user.email
       ? await Promise.all([
           Reservation.countDocuments(hosted),
-          Reservation.countDocuments({ ...hosted, status: { $ne: "cancelled" } }),
+          Reservation.countDocuments({ ...hosted, status: { $ne: "cancelled" }, date: { $gte: todayInBangkok() } }),
           Reservation.countDocuments(own),
           Reservation.find(own)
             .select("type sport hub facility unit date timeSlot cancelledAt cancelNote")

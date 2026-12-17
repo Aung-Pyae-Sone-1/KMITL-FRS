@@ -6,8 +6,8 @@ import { AdminUsers } from "./admin-users";
 import { AdminCancellations } from "./admin-cancellations";
 import { AdminActivity } from "./admin-activity";
 
-// The admin area: one header link, four tabs.
-const TABS = { stats: "Statistics", users: "Users", cancellations: "Cancellations", activity: "Activity" } as const;
+// The admin area: one header link, five tabs.
+const TABS = { stats: "Statistics", past: "Past", users: "Users", cancellations: "Cancellations", activity: "Activity" } as const;
 export function AdminPage() {
   const [tab, setTab] = useState<keyof typeof TABS>("stats");
 
@@ -27,7 +27,8 @@ export function AdminPage() {
           </button>
         ))}
       </div>
-      {tab === "stats" && <AdminStats />}
+      {tab === "stats" && <AdminStats key="current" period="current" />}
+      {tab === "past" && <AdminStats key="past" period="past" />}
       {tab === "users" && <AdminUsers />}
       {tab === "cancellations" && <AdminCancellations />}
       {tab === "activity" && <AdminActivity />}
