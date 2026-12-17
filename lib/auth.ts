@@ -165,3 +165,12 @@ export async function requireAdmin(
   if (user.role !== "admin") return { ok: false, response: forbidden() };
   return { ok: true, admin: { id: user.id, email: user.email, name: user.name } };
 }
+
+/**
+ * Admins only manage the system: they cannot book, invite or edit a profile.
+ * Put this right after the login check in every user-feature route.
+ */
+export function refuseAdmin(user: { role: string }): NextResponse | null {
+  if (user.role !== "admin") return null;
+  return NextResponse.json({ message: "Admins cannot make bookings or use user features." }, { status: 403 });
+}

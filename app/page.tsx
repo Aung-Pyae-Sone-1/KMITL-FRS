@@ -36,7 +36,6 @@ export default function Home() {
   const [showInvites, setShowInvites] = useState(false);
   const [showSummary, setShowSummary] = useState(false);
   const [showProfile, setShowProfile] = useState(false);
-  const [showAdmin, setShowAdmin] = useState(false); // admin only
 
   // --- Logic & Effects (Kept exactly as you had them) ---
   // On page load, ask the server who we are (the login lives in an httpOnly cookie).
@@ -69,7 +68,7 @@ export default function Home() {
   }, [currentUser?.email]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const fetchUserReservations = async () => {
-    if (!currentUser) return;
+    if (!currentUser || currentUser.role === "admin") return; // admins have no bookings
     try {
       const res = await fetch("/api/reservation");
       if (res.status === 401) {
@@ -106,7 +105,6 @@ export default function Home() {
     setShowSummary(false);
     setShowInvites(false);
     setShowProfile(false);
-    setShowAdmin(false);
     setIsLoggedIn(false);
     setCurrentUser(null);
   };
@@ -143,7 +141,32 @@ export default function Home() {
   if (checkingSession) return <div className="aurora-bg min-h-screen" />;
   if (!isLoggedIn) return <Login onLogin={(data) => { justLoggedIn.current = true; setCurrentUser(data); setIsLoggedIn(true); }} />;
 
-  // --- 2. THE UNIFIED RENDER ---
+  // --- 2a. ADMIN: a management screen only. No bookings, invitations or profile. ---
+  if (currentUser?.role === "admin") {
+    return (
+      <div className="aurora-bg min-h-screen">
+        <nav className="glass-panel sticky top-0 z-50 border-b border-gray-100">
+          <div className="max-w-6xl mx-auto px-3 sm:px-6 py-4 flex justify-between items-center gap-2">
+            <h1 className="text-base sm:text-xl font-black text-gray-900 tracking-tight">
+              KMITL<span className="text-[#0070f3]"> Reserve</span>
+            </h1>
+            <div className="flex items-center gap-2 sm:gap-3 min-w-0">
+              <span className="truncate text-xs font-bold text-gray-700">{currentUser.name}</span>
+              <span className="px-3 py-1.5 rounded-lg text-[11px] font-black border bg-orange-50 text-orange-700 border-orange-200">Admin</span>
+              <button onClick={handleLogout} className="p-1.5 sm:p-2 text-red-500 hover:bg-red-50 rounded-xl" title="Logout">
+                <LogOut size={20} />
+              </button>
+            </div>
+          </div>
+        </nav>
+        <main className="animate-in fade-in duration-500">
+          <AdminPage />
+        </main>
+      </div>
+    );
+  }
+
+  // --- 2b. STUDENTS AND USERS ---
   return (
     <div className="aurora-bg min-h-screen">
       {/* GLOBAL NAVBAR */}
@@ -151,15 +174,14 @@ export default function Home() {
         <div className="max-w-6xl mx-auto px-3 sm:px-6 py-4 flex justify-between items-center gap-2">
           
           {/* LEFT SECTION: Back Button & Logo */}
-          <div className={`flex items-center relative sm:min-w-37.5 shrink-0 ${(activeCategory || showSummary || showProfile || showInvites || showAdmin) ? "min-w-11" : ""}`}>
-            {(activeCategory || showSummary || showProfile || showInvites || showAdmin) && (
+          <div className={`flex items-center relative sm:min-w-37.5 shrink-0 ${(activeCategory || showSummary || showProfile || showInvites) ? "min-w-11" : ""}`}>
+            {(activeCategory || showSummary || showProfile || showInvites) && (
               <button
                 onClick={() => {
                   setActiveCategory(null);
                   setShowSummary(false);
                   setShowProfile(false);
                   setShowInvites(false);
-                  setShowAdmin(false);
                 }}
                 aria-label="Back" className="absolute left-0 inline-flex items-center gap-2 rounded-xl border border-blue-100 bg-blue-50 px-2.5 sm:px-3 py-1.5 text-sm font-black text-[#0070f3] shadow-sm transition-all hover:bg-blue-100 hover:scale-105 active:scale-95 z-10"
               >
@@ -168,7 +190,7 @@ export default function Home() {
             )}
             
             <h1 className={`text-base sm:text-xl font-black text-gray-900 tracking-tight transition-all duration-300 ${
-              (activeCategory || showSummary || showProfile || showInvites || showAdmin) ? 'opacity-0 md:opacity-100 md:ml-24' : 'ml-0'
+              (activeCategory || showSummary || showProfile || showInvites) ? 'opacity-0 md:opacity-100 md:ml-24' : 'ml-0'
             }`}>
               KMITL<span className="text-[#0070f3] hidden min-[420px]:inline"> Reserve</span>
             </h1>
@@ -176,19 +198,9 @@ export default function Home() {
 
           {/* RIGHT SECTION: Navigation Actions */}
           <div className="flex items-center gap-1 sm:gap-3 min-w-0">
-            {/* Admin area: shown to admins only */}
-            {currentUser?.role === "admin" && (
-              <button
-                onClick={() => { setShowAdmin(true); setShowSummary(false); setShowProfile(false); setShowInvites(false); setActiveCategory(null); }}
-                className={`whitespace-nowrap px-1 py-1 text-[13px] sm:text-sm font-bold text-orange-500 underline-offset-4 transition-colors hover:text-orange-400 hover:underline ${showAdmin ? "underline" : ""}`}
-              >
-                Admin
-              </button>
-            )}
-
             {/* Invites: plain orange text link to the Invitations page; the number counts invites still waiting */}
             <button
-              onClick={() => { setShowInvites(true); setShowSummary(false); setShowProfile(false); setShowAdmin(false); setActiveCategory(null); }}
+              onClick={() => { setShowInvites(true); setShowSummary(false); setShowProfile(false); setActiveCategory(null); }}
               className={`whitespace-nowrap px-1 py-1 text-[13px] sm:text-sm font-bold text-orange-500 underline-offset-4 transition-colors hover:text-orange-400 hover:underline ${showInvites ? "underline" : ""}`}
             >
               Invites{pendingInviteCount > 0 ? ` (${pendingInviteCount})` : ""}
@@ -196,7 +208,7 @@ export default function Home() {
 
             {/* Reservations: plain orange text link */}
             <button
-              onClick={() => { setShowSummary(true); setShowProfile(false); setShowInvites(false); setShowAdmin(false); setActiveCategory(null); }}
+              onClick={() => { setShowSummary(true); setShowProfile(false); setShowInvites(false); setActiveCategory(null); }}
               className={`whitespace-nowrap px-1 py-1 text-[13px] sm:text-sm font-bold text-orange-500 underline-offset-4 transition-colors hover:text-orange-400 hover:underline ${showSummary ? "underline" : ""}`}
             >
               Reservations ({reservations.length})
@@ -204,7 +216,7 @@ export default function Home() {
             
             {/* Profile Button */}
             <button 
-              onClick={() => { setShowProfile(true); setShowSummary(false); setShowInvites(false); setShowAdmin(false); setActiveCategory(null); }}
+              onClick={() => { setShowProfile(true); setShowSummary(false); setShowInvites(false); setActiveCategory(null); }}
               className={`group flex items-center gap-2 p-1 pr-3 rounded-full border transition-all active:scale-95 ${
                 showProfile 
                   ? 'border-blue-500 bg-blue-50 ring-2 ring-blue-100' 
@@ -227,12 +239,10 @@ export default function Home() {
               className={`hidden sm:inline-block px-3 py-1.5 rounded-lg text-[11px] font-black border ${
                 currentUser?.role === "student"
                   ? "bg-green-50 text-green-700 border-green-200"
-                  : currentUser?.role === "admin"
-                  ? "bg-orange-50 text-orange-700 border-orange-200"
                   : "bg-gray-100 text-gray-600 border-gray-200"
               }`}
             >
-              {currentUser?.role === "student" ? "Student" : currentUser?.role === "admin" ? "Admin" : "User"}
+              {currentUser?.role === "student" ? "Student" : "User"}
             </span>
 
             {/* Logout Button */}
@@ -249,9 +259,7 @@ export default function Home() {
 
       {/* DYNAMIC CONTENT SWITCHER */}
       <main className="animate-in fade-in duration-500">
-        {showAdmin && currentUser?.role === "admin" ? (
-          <AdminPage />
-        ) : showProfile ? (
+        {showProfile ? (
           <div className="py-8">
             <ProfilePage user={currentUser!} reservationCount={reservations.length} onBack={() => setShowProfile(false)} onUpdateUser={setCurrentUser} />
           </div>

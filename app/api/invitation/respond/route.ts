@@ -2,13 +2,15 @@ import { NextResponse } from "next/server";
 import connectDB from "@/lib/mongodb";
 import Invitation from "@/models/Invitation";
 import Reservation from "@/models/Reservation";
-import { getSessionUser, unauthorized } from "@/lib/auth";
+import { getSessionUser, unauthorized, refuseAdmin } from "@/lib/auth";
 import { cancelIfTooManyNo, expireOverdueInvitations } from "@/lib/invitations";
 
 export async function POST(req: Request) {
   try {
     const session = await getSessionUser(req);
     if (!session) return unauthorized();
+    const refused = refuseAdmin(session);
+    if (refused) return refused;
 
     await connectDB();
     const { invitationId, response } = await req.json(); // response: 'accepted' | 'declined'

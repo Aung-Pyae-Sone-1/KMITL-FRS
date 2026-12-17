@@ -109,7 +109,7 @@ export default function GuidePage() {
         <section className="glass-panel rounded-2xl p-6">
           <h2 className="text-lg font-bold">What the admin can do</h2>
           <p className="mt-2 text-sm">
-            Log in as <code>demoadmin@kmitl.ac.th</code> and open <b>Admin</b> in the header: booking statistics; a user list where an account
+            Log in as <code>demoadmin@kmitl.ac.th</code>. The admin only manages the system (no booking, invitations or profile) and lands on the dashboard: booking statistics; a user list where an account
             can be banned (1 day to 1 week, or until the admin lifts it), have its ban lifted, or be deleted for good; everyone&rsquo;s
             cancellations with their reasons; and a log of admin actions. Everyone else must give a reason when they cancel a booking.
           </p>

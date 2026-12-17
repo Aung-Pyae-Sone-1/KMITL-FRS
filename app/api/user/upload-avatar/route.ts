@@ -3,7 +3,7 @@ import path from "path";
 import fs from "fs/promises";
 import User from "@/models/User"; 
 import  connectDB  from "@/lib/mongodb"; 
-import { getSessionUser, unauthorized } from "@/lib/auth";
+import { getSessionUser, unauthorized, refuseAdmin } from "@/lib/auth";
 
 // Where avatars will be stored inside /public
 const AVATAR_DIR = path.join(process.cwd(), "public", "avatars");
@@ -12,6 +12,8 @@ export async function POST(req: NextRequest) {
   try {
     const session = await getSessionUser(req);
     if (!session) return unauthorized();
+    const refused = refuseAdmin(session);
+    if (refused) return refused;
 
     await connectDB();
 

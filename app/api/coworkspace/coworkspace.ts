@@ -3,7 +3,7 @@ import connectDB from "@/lib/mongodb";
 import Reservation from "@/models/Reservation";
 import User from "@/models/User";
 import { getRoleFromEmail } from "@/lib/user-role";
-import { getSessionUser, unauthorized } from "@/lib/auth";
+import { getSessionUser, unauthorized, refuseAdmin } from "@/lib/auth";
 
 type HubId = "HM" | "KLLC";
 
@@ -45,6 +45,8 @@ export async function createCoworkingReservation(req: Request) {
   try {
     const session = await getSessionUser(req);
     if (!session) return unauthorized();
+    const refused = refuseAdmin(session);
+    if (refused) return refused;
 
     await connectDB();
     const body = parsePayload(await req.json());

@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import connectDB from "@/lib/mongodb";
 import User from "@/models/User";
-import { getSessionUser, unauthorized } from "@/lib/auth";
+import { getSessionUser, unauthorized, refuseAdmin } from "@/lib/auth";
 
 // Only these profile fields can be changed by the user. Never add role, email or password here.
 const EDITABLE_FIELDS = ["name", "dob", "address", "phoneNumber", "gender"] as const;
@@ -10,6 +10,8 @@ export async function PATCH(req: Request) {
   try {
     const session = await getSessionUser(req);
     if (!session) return unauthorized();
+    const refused = refuseAdmin(session);
+    if (refused) return refused;
 
     await connectDB();
     const body = await req.json();

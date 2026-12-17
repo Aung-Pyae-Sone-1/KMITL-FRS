@@ -3,12 +3,14 @@ import connectDB from "@/lib/mongodb";
 import User from "@/models/User";
 import Invitation from "@/models/Invitation";
 import Reservation from "@/models/Reservation";
-import { getSessionUser, unauthorized } from "@/lib/auth";
+import { getSessionUser, unauthorized, refuseAdmin } from "@/lib/auth";
 
 export async function POST(req: Request) {
   try {
     const session = await getSessionUser(req);
     if (!session) return unauthorized();
+    const refused = refuseAdmin(session);
+    if (refused) return refused;
 
     await connectDB();
 
@@ -31,6 +33,10 @@ export async function POST(req: Request) {
     const receiver = await User.findOne({ email: String(email).trim().toLowerCase() });
     if (!receiver) {
       return NextResponse.json({ message: "Receiver user not found" }, { status: 404 });
+    }
+
+    if (receiver.role === "admin") {
+      return NextResponse.json({ message: "This user cannot be invited." }, { status: 403 });
     }
 
     // 2. Find the Sender by ID to get their name

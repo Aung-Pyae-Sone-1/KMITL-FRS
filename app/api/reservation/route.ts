@@ -3,7 +3,7 @@ import connectDB from "@/lib/mongodb";
 import Reservation from "@/models/Reservation";
 import Invitation from "@/models/Invitation";
 import User from "@/models/User";
-import { getSessionUser, unauthorized } from "@/lib/auth";
+import { getSessionUser, unauthorized, refuseAdmin } from "@/lib/auth";
 import { expireOverdueInvitations } from "@/lib/invitations";
 
 // The server's own list of sports and how many players each needs (host included).
@@ -19,6 +19,8 @@ export async function GET(req: Request) {
   try {
     const session = await getSessionUser(req);
     if (!session) return unauthorized();
+    const refused = refuseAdmin(session);
+    if (refused) return refused;
 
     await connectDB();
     const { searchParams } = new URL(req.url);
@@ -154,6 +156,8 @@ export async function POST(req: Request) {
   try {
     const session = await getSessionUser(req);
     if (!session) return unauthorized();
+    const refused = refuseAdmin(session);
+    if (refused) return refused;
 
     await connectDB();
     const body = await req.json();
@@ -191,7 +195,7 @@ export async function POST(req: Request) {
         ).filter((e) => e && e !== user.email)
       : [];
     const realInvitees = inviteEmails.length
-      ? await User.countDocuments({ email: { $in: inviteEmails } })
+      ? await User.countDocuments({ email: { $in: inviteEmails }, role: { $ne: "admin" } })
       : 0;
     if (1 + realInvitees < rule.minParticipants) {
       return NextResponse.json(
@@ -245,6 +249,8 @@ export async function DELETE(req: Request) {
   try {
     const session = await getSessionUser(req);
     if (!session) return unauthorized();
+    const refused = refuseAdmin(session);
+    if (refused) return refused;
 
     await connectDB();
     const { searchParams } = new URL(req.url);
