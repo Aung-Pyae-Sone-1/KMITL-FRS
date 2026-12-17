@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useRef, useCallback } from "react";
 import { Login } from "./ui/login";
 import { SportsCategory } from "./ui/sport";
 import { MembershipCategory } from "./ui/coworkspace";
@@ -78,6 +78,7 @@ export default function Home() {
         setCurrentUser(null);
         return;
       }
+      if (!res.ok) return; // keep what is on screen; the next refresh tries again
       const data = await res.json();
       // My Reservations = bookings I host; invitations to others' bookings live on the Invitations page.
       setReservations((data.owned || []).map((r: any) => ({ ...r, role: 'host' })));
@@ -94,6 +95,17 @@ export default function Home() {
       return () => clearInterval(interval);
     }
   }, [isLoggedIn, currentUser]);
+
+  // The login reply has only the basics. Load the full profile before showing the app, or saving
+  // the profile form would overwrite the address and phone number with empty text.
+  const handleLogin = useCallback(async (data: CurrentUser) => {
+    const full = await fetch("/api/auth/me")
+      .then((res) => (res.ok ? res.json() : null))
+      .catch(() => null);
+    justLoggedIn.current = true;
+    setCurrentUser(full?.user ?? data);
+    setIsLoggedIn(true);
+  }, []);
 
   const handleLogout = async () => {
     loggingOut.current = true; // a refresh that fails during logout is expected, not a ban
@@ -139,7 +151,7 @@ export default function Home() {
 
   // --- 1. LOGIN GUARD (This is the only early return allowed) ---
   if (checkingSession) return <div className="aurora-bg min-h-screen" />;
-  if (!isLoggedIn) return <Login onLogin={(data) => { justLoggedIn.current = true; setCurrentUser(data); setIsLoggedIn(true); }} />;
+  if (!isLoggedIn) return <Login onLogin={handleLogin} />;
 
   // --- 2a. ADMIN: a management screen only. No bookings, invitations or profile. ---
   if (currentUser?.role === "admin") {

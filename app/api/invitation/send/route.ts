@@ -3,6 +3,7 @@ import connectDB from "@/lib/mongodb";
 import User from "@/models/User";
 import Invitation from "@/models/Invitation";
 import Reservation from "@/models/Reservation";
+import { isValidObjectId } from "mongoose";
 import { getSessionUser, unauthorized, refuseAdmin } from "@/lib/auth";
 
 export async function POST(req: Request) {
@@ -14,10 +15,10 @@ export async function POST(req: Request) {
 
     await connectDB();
 
-    const { email, reservationId } = await req.json();
+    const { email, reservationId } = (await req.json().catch(() => null)) ?? {};
 
-    if (!email || !reservationId) {
-      return NextResponse.json({ message: "Missing fields" }, { status: 400 });
+    if (typeof email !== "string" || !email || typeof reservationId !== "string" || !isValidObjectId(reservationId)) {
+      return NextResponse.json({ message: "Missing or invalid fields" }, { status: 400 });
     }
 
     // Only the host of an active reservation can invite people to it.
@@ -68,6 +69,6 @@ export async function POST(req: Request) {
 
   } catch (err: any) {
     console.error("INVITE_SEND_ERROR:", err);
-    return NextResponse.json({ message: "Server error", error: err.message }, { status: 500 });
+    return NextResponse.json({ message: "Server error" }, { status: 500 });
   }
 }

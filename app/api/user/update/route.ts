@@ -14,7 +14,10 @@ export async function PATCH(req: Request) {
     if (refused) return refused;
 
     await connectDB();
-    const body = await req.json();
+    const body = await req.json().catch(() => null);
+    if (!body || typeof body !== "object") {
+      return NextResponse.json({ error: "Invalid request" }, { status: 400 });
+    }
 
     const updateData: Record<string, unknown> = {};
     for (const field of EDITABLE_FIELDS) {
@@ -39,6 +42,10 @@ export async function PATCH(req: Request) {
     return NextResponse.json({ success: true, user: updatedUser });
   } catch (error) {
     console.error("USER_UPDATE_ERROR:", error);
+    const name = (error as Error).name;
+    if (name === "ValidationError" || name === "CastError") {
+      return NextResponse.json({ error: "One of the values is not valid." }, { status: 400 });
+    }
     return NextResponse.json({ error: "Update failed" }, { status: 500 });
   }
 }

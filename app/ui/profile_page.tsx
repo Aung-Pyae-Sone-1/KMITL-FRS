@@ -192,7 +192,7 @@ export function ProfilePage({ user, reservationCount, onBack, onUpdateUser }: an
               <div className="relative group cursor-pointer" onClick={handleAvatarClick} title="Change profile picture">
                 <div className="w-32 h-32 rounded-3xl border-4 border-white bg-white overflow-hidden shadow-xl">
                   <img 
-                    src={avatarPreview ?? user.image ?? "/default_profile.png"} 
+                    src={avatarPreview || user.image || "/default_profile.png"} 
                     alt="Profile" 
                     className="w-full h-full object-cover" 
                   />
@@ -242,7 +242,7 @@ export function ProfilePage({ user, reservationCount, onBack, onUpdateUser }: an
             {/* Statistics */}
             <div className="flex justify-center mb-8">
               <div className="bg-blue-50 px-8 py-4 rounded-2xl border border-blue-100 text-center">
-                <p className="text-[10px] uppercase font-black text-blue-400 mb-1 tracking-widest">Total Bookings</p>
+                <p className="text-[10px] uppercase font-black text-blue-400 mb-1 tracking-widest">Upcoming Bookings</p>
                 <p className="text-3xl font-black text-[#0070f3]">{reservationCount}</p>
               </div>
             </div>

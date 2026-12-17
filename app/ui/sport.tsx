@@ -55,7 +55,7 @@ export function SportsCategory({ user, onAddReservation }: any) {
       timeSlot: formData.time,
       hostName: user.name,
       hostEmail: user.email,
-      invitees: invitations.map((inv) => inv.email), // server re-checks the minimum players with this
+      invitees: invitations.map((inv) => inv.email), // the server checks the minimum and sends the invitations
     };
 
     try {
@@ -72,29 +72,12 @@ export function SportsCategory({ user, onAddReservation }: any) {
       }
       const savedRes = await res.json();
 
-      // 2. Send Invitations to each email added
-      const failedInvites: string[] = [];
-      for (const inv of invitations) {
-        const inviteRes = await fetch("/api/invitation/send", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            email: inv.email,
-            reservationId: savedRes._id
-          }),
-        });
-        if (!inviteRes.ok) {
-          const err = await inviteRes.json().catch(() => ({}));
-          failedInvites.push(`${inv.email} (${err.message || "failed"})`);
-        }
-      }
-
       onAddReservation(savedRes);
       setSelectedSport(null);
       setInvitations([]);
       setFormData({ date: "", time: "" });
-      if (failedInvites.length) {
-        notify(`${config.name} reservation confirmed, but these invites failed: ${failedInvites.join(", ")}`, "error");
+      if (savedRes.notInvited?.length) {
+        notify(`${config.name} reservation confirmed. Not invited (no such account): ${savedRes.notInvited.join(", ")}`, "error");
       } else {
         notify(`${config.name} reservation confirmed and invites sent.`, "success");
       }
@@ -174,7 +157,7 @@ export function SportsCategory({ user, onAddReservation }: any) {
               <select required className="w-full px-5 py-4 bg-gray-50 border border-gray-100 rounded-2xl font-bold appearance-none outline-none focus:ring-2 focus:ring-blue-100 text-gray-800" value={formData.time} onChange={(e) => setFormData({ ...formData, time: e.target.value })}>
                 <option value="">Select Time</option>
                 {Array.from({ length: 14 }, (_, i) => i + 6).map((hour) => (
-                  <option key={hour} value={`${hour}:00`}>{hour.toString().padStart(2, '0')}:00</option>
+                  <option key={hour} value={`${hour.toString().padStart(2, "0")}:00`}>{hour.toString().padStart(2, '0')}:00</option>
                 ))}
               </select>
             </div>

@@ -19,11 +19,11 @@ export async function POST(req: Request) {
     );
     if (!ipHit.allowed) return tooManyRequests(ipHit.retryAfterSec);
 
-    const { name, email: rawEmail, password, confirmPassword } = await req.json();
+    const { name, email: rawEmail, password, confirmPassword } = (await req.json().catch(() => null)) ?? {};
     const email = typeof rawEmail === "string" ? rawEmail.trim().toLowerCase() : "";
 
     // ADDED: Validate all required fields including confirmation
-    if (!name || !email || !password || !confirmPassword) {
+    if (typeof name !== "string" || !name || !email || !password || !confirmPassword) {
       return NextResponse.json(
         { message: "Missing required fields" },
         { status: 400 }

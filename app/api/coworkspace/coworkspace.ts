@@ -3,6 +3,7 @@ import connectDB from "@/lib/mongodb";
 import Reservation from "@/models/Reservation";
 import User from "@/models/User";
 import { getRoleFromEmail } from "@/lib/user-role";
+import { parseSlot } from "@/lib/booking-date";
 import { getSessionUser, unauthorized, refuseAdmin } from "@/lib/auth";
 
 type HubId = "HM" | "KLLC";
@@ -49,16 +50,16 @@ export async function createCoworkingReservation(req: Request) {
     if (refused) return refused;
 
     await connectDB();
-    const body = parsePayload(await req.json());
+    const body = parsePayload(await req.json().catch(() => null));
 
     // The host is always the logged-in user, never taken from the request body.
     const hostName = session.name.trim() || (body.hostName || "").trim() || session.email;
     const hostEmail = session.email;
-    const hub = (body.hub || "").trim().toUpperCase();
-    const spaceId = (body.spaceId || "").trim();
+    const hub = String(body.hub || "").trim().toUpperCase();
+    const spaceId = String(body.spaceId || "").trim();
     const unitNumber = Number(body.unitNumber);
-    const date = (body.date || "").trim();
-    const time = (body.time || "").trim();
+    const date = String(body.date || "").trim();
+    const time = String(body.time || "").trim();
 
     if (!hostName || !hostEmail || !hub || !spaceId || !Number.isInteger(unitNumber) || !date || !time) {
       return NextResponse.json({ message: "Missing required fields." }, { status: 400 });
@@ -91,13 +92,18 @@ export async function createCoworkingReservation(req: Request) {
       return NextResponse.json({ message: `Unit must be between 1 and ${config.totalUnits}.` }, { status: 400 });
     }
 
+    const slot = parseSlot(date, time);
+    if ("error" in slot) {
+      return NextResponse.json({ message: slot.error }, { status: 400 });
+    }
+
     const conflict = await Reservation.findOne({
       type: "coworking",
       hub,
       spaceId,
       unitNumber,
       date,
-      timeSlot: time,
+      timeSlot: { $in: slot.both },
       status: { $ne: "cancelled" },
     }).lean();
 
@@ -112,7 +118,7 @@ export async function createCoworkingReservation(req: Request) {
       hostEmail,
       userName: hostName,
       date,
-      timeSlot: time,
+      timeSlot: slot.time,
       hub,
       facility: `${config.name} (${config.location})`,
       unit: `${config.unitLabel} ${unitNumber}`,

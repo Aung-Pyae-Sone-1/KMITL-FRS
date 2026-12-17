@@ -30,3 +30,29 @@ export function bookingRange(period: string, range: string) {
   if (to) date.$lte = to;
   return { past, from, to, filter: { date } };
 }
+
+// Bookable slots are whole hours, 06:00 to 19:00. A slot is over once its hour has passed.
+function hourInBangkok() {
+  return Number(new Date().toLocaleTimeString("en-GB", { timeZone: "Asia/Bangkok", hour: "2-digit", hourCycle: "h23" }).slice(0, 2));
+}
+
+export function hasEnded(date: string, timeSlot: string) {
+  const today = todayInBangkok();
+  return date < today || (date === today && parseInt(timeSlot, 10) < hourInBangkok());
+}
+
+// Checks what the browser sent. New bookings are always stored as "06:00". Older sports bookings
+// were stored as "6:00", so `both` lists the two spellings to search for when looking for a clash.
+export function parseSlot(date: unknown, time: unknown) {
+  if (typeof date !== "string" || typeof time !== "string") return { error: "Choose a date and a time." };
+  const parsed = Date.parse(`${date}T00:00:00Z`);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || Number.isNaN(parsed) || addDays(date, 0) !== date) {
+    return { error: "That date is not valid." };
+  }
+  const hour = /^\d{1,2}:00$/.test(time) ? parseInt(time, 10) : NaN;
+  if (!(hour >= 6 && hour <= 19)) return { error: "Choose an hourly slot from 06:00 to 19:00." };
+  if (hasEnded(date, time)) return { error: "That time has already passed." };
+  const short = `${hour}:00`;
+  const padded = `${String(hour).padStart(2, "0")}:00`;
+  return { date, time: padded, both: [short, padded] };
+}

@@ -31,8 +31,8 @@ State: `checkingSession`, `isLoggedIn`, `currentUser {_id,name,email,image,role}
 
 Flow:
 1. On load it calls `GET /api/auth/me`. If the server accepts the `session` cookie, `currentUser` is filled and the user stays logged in after a refresh. Until the answer arrives an empty dark screen is shown.
-2. If not logged in, render `<Login onLogin=...>` and nothing else.
-3. When logged in, `fetchUserReservations()` calls `GET /api/reservation` (the server knows who you are from the cookie) immediately and then **every 5 seconds**. `owned` becomes `reservations`, `received` becomes `invites` and `cancelled` becomes `cancelled`.
+2. If not logged in, render `<Login onLogin=...>` and nothing else. After a login, `GET /api/auth/me` is called so the profile form starts with every saved field.
+3. When logged in, `fetchUserReservations()` calls `GET /api/reservation` (the server knows who you are from the cookie) immediately and then **every 5 seconds**. `owned` (bookings not over yet) becomes `reservations`, `received` becomes `invites` and `cancelled` becomes `cancelled`. A failed refresh keeps what is on screen.
    A 401 answer (session expired or account banned) returns the user to the login screen with the message "You were logged out. Your account may have been banned." The login form shows the server's "This account has been banned."
 4. Navbar: Back button, title, **Admin** (admins only; opens `admin-page.tsx`), **Invites (n)** and **Reservations (n)** (both plain orange text links, not buttons, no icons; the number after Invites counts invitations still waiting for an answer, the number after Reservations counts the bookings you host; Invites opens the Invitations page (`showInvites`, `invitations-page.tsx`), Reservations opens My Reservations), **Profile** (avatar and first name), role badge (Student / User / Admin), Logout (`POST /api/auth/logout`, then back to the login screen).
 5. Content switch: Profile, or My Reservations, or the chosen category component, or the dashboard (three category cards + "How it works").
@@ -42,8 +42,8 @@ Flow:
 
 | Component | Props | Does | API calls |
 |---|---|---|---|
-| `login.tsx` → `Login` | `onLogin(user)` | Plain green "Demo guide" text link (monospace font) to `/guide` in the top right corner, sign in / sign up toggle, forgot-password view (explains the reset link is printed in the server terminal), password strength bar and a "at least 6 characters" hint (sign-up is blocked in the form below that length, and again by the server), show/hide password, Google button (loads Google's script when `NEXT_PUBLIC_GOOGLE_CLIENT_ID` is set). The login cookie is set by the server; the page stores nothing | `POST /api/login`, `POST /api/register`, `POST /auth/google`, `POST /api/forgot-password` |
-| `sport.tsx` → `SportsCategory` | `user, onAddReservation` | A white cross at the top right of the booking card closes it (there is no "Back to Sports" button). Choose sport (football, volleyball, badminton, table tennis), date (today or later), hourly slot 06:00 to 19:00, add invitee emails. Blocks submit until host + invitees ≥ the sport's minimum. Creates the reservation, then one invitation per email; if some invites fail a pop-up lists them | `POST /api/reservation`, `POST /api/invitation/send` |
+| `login.tsx` → `Login` | `onLogin(user)` | Plain green "Demo guide" text link (monospace font) to `/guide` in the top right corner, sign in / sign up toggle, forgot-password view (explains the reset link is printed in the server terminal), password strength bar and a "at least 6 characters" hint (sign-up is blocked in the form below that length, and again by the server), show/hide password, Google's own rendered sign-in button (when `NEXT_PUBLIC_GOOGLE_CLIENT_ID` is set). The login cookie is set by the server; the page stores nothing | `POST /api/login`, `POST /api/register`, `POST /auth/google`, `POST /api/forgot-password` |
+| `sport.tsx` → `SportsCategory` | `user, onAddReservation` | A white cross at the top right of the booking card closes it (there is no "Back to Sports" button). Choose sport (football, volleyball, badminton, table tennis), date (today or later), hourly slot 06:00 to 19:00, add invitee emails. Blocks submit until host + invitees ≥ the sport's minimum. Sends the booking with the invitee emails; the server creates the invitations. A pop-up lists addresses that have no account | `POST /api/reservation` |
 | `date-picker.tsx` → `DatePicker`, `todayKey()` | `value` (YYYY-MM-DD), `onChange`, `className` | In-app month-grid calendar used by the sports and co-working forms instead of the native date input (which did not work in Romulus's browser). Days before today are disabled; Previous/Next month; closes on pick, outside click or Escape; its open state lives inside the component so the 5 s polling re-render does not close it. Value stays a `YYYY-MM-DD` string | none |
 | `coworkspace.tsx` → `MembershipCategory` | `user, onAddReservation, onBack` | Two tabs at the top switch between the HM and KLLC hubs (HM is open first, no back button), then choose space, unit number, date, hourly slot. Hard-coded list of 6 spaces (must match the server list in `app/api/coworkspace/coworkspace.ts`). Private rooms refused in the browser for non-students | `POST /api/coworkspace` |
 | `exercise.tsx` → `ExerciseCategory` | none (the navbar Back button returns to the dashboard) | Static gym and pool information (hours, fees). No booking | none |
@@ -61,11 +61,10 @@ Data flows down through props; events flow up through callback props (`onAddRese
 
 ## Known gaps (frontend)
 
-- Many `fetch` results are not checked (the invitation sends are now checked).
+- Some `fetch` results are not checked.
 - The sign-up form still has a Student ID box; the value is ignored.
 - `app/ui/invitation_list.tsx` is dead code (see the component table) and `app/page.tsx` still has `any` types.
 - Accepted invitations are shown only on the Invitations page, not in the invitee's Reservations page.
 - Pop-up messages (login, sign-up and reset errors, bookings, cancelling, profile changes) appear as a **pop-up bar** at the top centre of the screen (`app/ui/notifications.tsx`: `NotificationProvider` wraps the app in `app/layout.tsx`; components call `const notify = useNotify(); notify("Saved", "success")`, types `success`, `error`, `info`). A bar disappears after 4 s (errors 6 s) or when dismissed with the X; at most 4 show at once.
 - No browser pop-ups are left: cancelling uses the centered cancel dialog.
-- Sports slot values are `"6:00"` (no zero pad) while co-working uses `"06:00"`.
 - TypeScript `any` is used widely for props.

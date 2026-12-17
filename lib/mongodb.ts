@@ -24,7 +24,12 @@ async function connectDB() {
     });
   }
 
-  cached.conn = await cached.promise;
+  try {
+    cached.conn = await cached.promise;
+  } catch (error) {
+    cached.promise = null; // otherwise the failed attempt is reused until a restart
+    throw error;
+  }
   return cached.conn;
 }
 

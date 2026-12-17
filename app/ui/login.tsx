@@ -13,23 +13,12 @@ interface GoogleCredentialResponse {
   credential?: string;
 }
 
-interface GoogleIdConfiguration {
-  client_id: string;
-  callback: (response: GoogleCredentialResponse) => void;
-  ux_mode?: "popup" | "redirect";
-  auto_select?: boolean;
-  cancel_on_tap_outside?: boolean;
-}
-
 interface GoogleAccountsId {
-  initialize: (config: GoogleIdConfiguration) => void;
-  prompt: (listener?: (notification: GooglePromptMomentNotification) => void) => void;
-}
-
-interface GooglePromptMomentNotification {
-  isNotDisplayed: () => boolean;
-  isSkippedMoment: () => boolean;
-  isDismissedMoment: () => boolean;
+  initialize: (config: { client_id: string; callback: (response: GoogleCredentialResponse) => void }) => void;
+  renderButton: (
+    parent: HTMLElement,
+    options: { theme: "outline" | "filled_black"; size: "large"; width: number; text: "signin_with" | "signup_with" },
+  ) => void;
 }
 
 declare global {
@@ -58,90 +47,69 @@ export function Login({ onLogin }: LoginProps) {
     confirmPassword: "",
     studentId: "",
   });
-  const [isGoogleBusy, setIsGoogleBusy] = useState(false);
-  const isGoogleBusyRef = useRef(false);
+  const [googleReady, setGoogleReady] = useState(false);
+  const googleBox = useRef<HTMLDivElement>(null);
   const googleClientId = process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID;
 
-  const setGoogleBusy = (value: boolean) => {
-    isGoogleBusyRef.current = value;
-    setIsGoogleBusy(value);
-  };
-
+  // Load Google's script once. It stays on the page, so coming back to this screen reuses it.
   useEffect(() => {
     if (!googleClientId) return;
-    if (window.google?.accounts?.id) return;
-
-    const script = document.createElement("script");
-    script.src = "https://accounts.google.com/gsi/client";
-    script.async = true;
-    script.defer = true;
-    document.head.appendChild(script);
-
+    let script = document.querySelector<HTMLScriptElement>('script[src="https://accounts.google.com/gsi/client"]');
+    if (!script) {
+      script = document.createElement("script");
+      script.src = "https://accounts.google.com/gsi/client";
+      script.async = true;
+      document.head.appendChild(script);
+    }
+    const ready = () => setGoogleReady(true);
+    const timer = window.google?.accounts?.id ? setTimeout(ready) : undefined;
+    script.addEventListener("load", ready);
     return () => {
-      document.head.removeChild(script);
+      clearTimeout(timer);
+      script.removeEventListener("load", ready);
     };
   }, [googleClientId]);
 
-  const handleGoogleLogin = async () => {
-    if (isGoogleBusyRef.current) return;
+  // Google draws its own button into the box. The box is recreated when the form changes.
+  useEffect(() => {
+    const google = window.google?.accounts?.id;
+    const box = googleBox.current;
+    if (!googleReady || !googleClientId || !google || !box) return;
 
-    if (!googleClientId) {
-      notify("Google Client ID is not configured.", "error");
-      return;
-    }
-
-    if (!window.google?.accounts?.id) {
-      notify("Google Sign-In is still loading. Please try again.", "info");
-      return;
-    }
-
-    setGoogleBusy(true);
-
-    window.google.accounts.id.initialize({
+    google.initialize({
       client_id: googleClientId,
-      ux_mode: "popup",
-      auto_select: false,
-      cancel_on_tap_outside: true,
       callback: async (response: GoogleCredentialResponse) => {
         try {
           if (!response.credential) {
             notify("Google login failed. No credential received.", "error");
             return;
           }
-
           const apiRes = await fetch("/auth/google", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({ credential: response.credential }),
           });
-
           const data = await apiRes.json();
           if (!apiRes.ok) {
             notify(data.message || "Google login failed", "error");
-            setGoogleBusy(false);
             return;
           }
-
           onLogin(data.user);
         } catch (error) {
           console.error(error);
           notify("Google login failed", "error");
-        } finally {
-          setGoogleBusy(false);
         }
       },
     });
 
-    window.google.accounts.id.prompt((notification) => {
-      if (
-        notification.isNotDisplayed() ||
-        notification.isSkippedMoment() ||
-        notification.isDismissedMoment()
-      ) {
-        setGoogleBusy(false);
-      }
+    box.replaceChildren();
+    google.renderButton(box, {
+      theme: "filled_black",
+      size: "large",
+      width: Math.min(box.offsetWidth || 320, 400), // Google's maximum is 400
+      text: isSignUp ? "signup_with" : "signin_with",
     });
-  };
+  }, [googleReady, googleClientId, isSignUp, isForgotPassword, notify, onLogin]);
 
   const getStrength = (pw: string) => {
     if (!pw) return { label: "", color: "bg-gray-200", width: "0%" };
@@ -377,10 +345,14 @@ export function Login({ onLogin }: LoginProps) {
                 <div className="grow border-t border-gray-200"></div>
             </div>
 
-            <button type="button" onClick={handleGoogleLogin} disabled={isGoogleBusy} className="w-full py-3 border border-gray-300 text-gray-700 rounded-lg font-bold flex items-center justify-center gap-2 hover:bg-gray-50 transition-colors">
-              <Chrome className="w-5 h-5 text-red-500" /> 
-              {isSignUp ? "Sign up with Google" : "Sign in with Google"}
-            </button>
+            {googleClientId ? (
+              <div ref={googleBox} className="flex min-h-11 w-full justify-center [color-scheme:light]" />
+            ) : (
+              <button type="button" onClick={() => notify("Google Client ID is not configured.", "error")} className="w-full py-3 border border-gray-300 text-gray-700 rounded-lg font-bold flex items-center justify-center gap-2 hover:bg-gray-50 transition-colors">
+                <Chrome className="w-5 h-5 text-red-500" />
+                {isSignUp ? "Sign up with Google" : "Sign in with Google"}
+              </button>
+            )}
             
             {/* Added Note for Google Users */}
             {isSignUp && (

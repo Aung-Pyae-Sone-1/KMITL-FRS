@@ -17,7 +17,8 @@ export async function POST(req: NextRequest) {
 
     await connectDB();
 
-    const formData = await req.formData();
+    const formData = await req.formData().catch(() => null);
+    if (!formData) return NextResponse.json({ error: "Missing avatar file." }, { status: 400 });
     const file = formData.get("avatar") as File | null;
     const email = session.email; // always the logged-in user
 

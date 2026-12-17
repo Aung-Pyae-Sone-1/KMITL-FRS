@@ -41,7 +41,7 @@ One collection holds both kinds of booking. `type` tells them apart.
 | `hostName` | String, required | |
 | `hostEmail` | String, default `""` | The host's email (lower-case). Ownership checks compare it with the logged-in user. Links to the user **by text, not by id** |
 | `date` | String, required | `YYYY-MM-DD` |
-| `timeSlot` | String, required | e.g. `"6:00"` (sports) or `"06:00"` (co-working) |
+| `timeSlot` | String, required | e.g. `"06:00"`. Sports bookings made earlier may be `"6:00"`; the clash check treats both as one slot |
 | `participants` | [String], default `[]` | |
 | `minParticipants` | Number, default 2 | Set by the server from its own sport table (Football 6, Volleyball 6, Badminton 4, Table Tennis 2) |
 | `hub` | String | Co-working only: `HM` or `KLLC` |

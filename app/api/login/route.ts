@@ -18,9 +18,9 @@ export async function POST(req: Request) {
     const ipHit = await hit(ipKey, LIMITS.loginPerIp.limit, LIMITS.loginPerIp.windowSec);
     if (!ipHit.allowed) return tooManyRequests(ipHit.retryAfterSec);
 
-    const { email, password } = await req.json();
+    const { email, password } = (await req.json().catch(() => null)) ?? {};
 
-    if (!email || !password) {
+    if (typeof email !== "string" || typeof password !== "string" || !email || !password) {
       return NextResponse.json({ message: "Missing fields" }, { status: 400 });
     }
 
