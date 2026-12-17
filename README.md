@@ -88,6 +88,14 @@ npm run seed:demo
 ```
 This creates (or resets) 8 accounts: `student1@kmitl.ac.th` to `student6@kmitl.ac.th` (role **student**), `visitor@example.com` (role **user**) and `demoadmin@kmitl.ac.th` (role **admin**). **Each password is the part of the email before the @**: `student1`, `student2`, ... `student6`, `visitor` and `demoadmin`. They are simple on purpose, for local use only. The script touches only those 8 emails, so it is safe to run again. The admin account is the only way to get the admin role: nobody can sign up as admin. The admin email ends in `@kmitl.ac.th`, so the email rule alone would make it a student, but a stored `admin` role is kept at login.
 
+**Demo bookings (optional).** To give the admin pages something to show, after `npm run seed:demo` run:
+
+```bash
+npm run seed:bookings
+```
+
+It writes past and upcoming bookings plus cancellations with reasons for the demo students. Running it again replaces only the rows it created (marked `demo: true`); bookings made in the app are left alone.
+
 ### 7. Start the app
 ```bash
 npm run dev
@@ -180,7 +188,7 @@ KMITL-FRS/
 ├─ lib/                        mongodb.ts (connection), auth.ts (session cookie + who-is-calling), user-role.ts (role from email),
 │                              invitations.ts (1-hour expiry + auto-cancel rule), rate-limit.ts, password-rules.ts,
 │                              ban.ts (when a ban counts), admin-log.ts (admin logbook)
-├─ scripts/                    seed-demo.js (demo accounts)
+├─ scripts/                    seed-users.js (demo accounts), seed-bookings.js (demo bookings and cancellations)
 ├─ docs/                       frontend.md, backend.md, db.md
 ├─ public/                     Static files (and uploaded avatars)
 ├─ plan.md, progress.md        Shared plan and change log for everyone working here

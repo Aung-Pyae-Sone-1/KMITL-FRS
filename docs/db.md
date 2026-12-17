@@ -84,6 +84,8 @@ The admin's logbook. Emails are stored as text, so a line survives the deletion 
 | `detail` | String | Ban length, or bookings cancelled by a delete |
 | `createdAt` | Date | When |
 
+**Demo data.** `npm run seed:bookings` writes reservations and invitations with an extra field `demoSeed: true` (not in the models, used only by that script). Re-running it, or `-- --remove`, removes only those rows.
+
 ## Relationships
 
 ```

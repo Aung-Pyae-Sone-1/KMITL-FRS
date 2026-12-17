@@ -7,7 +7,8 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
-    "seed:demo": "node scripts/seed-demo.js"
+    "seed:demo": "node scripts/seed-users.js",
+    "seed:bookings": "node scripts/seed-bookings.js"
   },
   "dependencies": {
     "@types/jsonwebtoken": "^9.0.10",

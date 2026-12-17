@@ -5,7 +5,7 @@ The backend is the set of **Next.js API routes** (`route.ts` files exporting `GE
 ## Environment variables
 | Variable | Used by | Required |
 |---|---|---|
-| `MONGODB_URI` | `lib/mongodb.ts`, `scripts/seed-demo.js` | **Yes** |
+| `MONGODB_URI` | `lib/mongodb.ts`, `scripts/seed-users.js` | **Yes** |
 | `JWT_SECRET` | `lib/auth.ts` (signs and checks the session cookie). `NEXTAUTH_SECRET` is still accepted as a fallback for old `.env.local` files | **Yes** |
 | `GOOGLE_CLIENT_ID` | `/auth/google` | For Google login |
 | `NEXT_PUBLIC_GOOGLE_CLIENT_ID` | browser (`login.tsx`) | For Google login |
@@ -145,7 +145,7 @@ Where the deleted person would be named through their account, `GET /api/reserva
 - Sign-up stops at `MAX_USERS` accounts when that variable is set.
 
 ## Scripts
-`scripts/seed-demo.js` (`npm run seed:demo`): upserts 8 demo users (`student1..6@kmitl.ac.th` as students, `visitor@example.com` as user, `demoadmin@kmitl.ac.th` as admin). Each password is the part of the email before the @ (`student1`, ..., `visitor`, `demoadmin`), stored as a bcrypt hash. Touches only those emails (the admin account is always set back to role `admin`). The admin email ends in `@kmitl.ac.th`, so the email rule alone would make it a student, but `resolveRole` keeps the stored `admin` role. Gives each account `/default_profile.png` as its picture when it has none (an uploaded picture is kept). Local use only.
+`scripts/seed-users.js` (`npm run seed:demo`): upserts 8 demo users (`student1..6@kmitl.ac.th` as students, `visitor@example.com` as user, `demoadmin@kmitl.ac.th` as admin). Each password is the part of the email before the @ (`student1`, ..., `visitor`, `demoadmin`), stored as a bcrypt hash. Touches only those emails (the admin account is always set back to role `admin`). The admin email ends in `@kmitl.ac.th`, so the email rule alone would make it a student, but `resolveRole` keeps the stored `admin` role. Gives each account `/default_profile.png` as its picture when it has none (an uploaded picture is kept). Local use only.
 
 ## Removed on 2026-12-15
 - NextAuth (`/api/auth/[...nextauth]`, `SessionProvider`, the `next-auth` package).
@@ -155,3 +155,7 @@ Where the deleted person would be named through their account, `GET /api/reserva
 
 ## Known gaps (backend)
 Tracked in [plan.md](../plan.md): reset links are printed in the terminal, not emailed (fine locally); avatars stored on local disk (`public/avatars`, git-ignored); inconsistent error shapes (`message` vs `error`); no automated tests; Google login and avatar upload never tested for real; session cookies are not revoked after a password reset or logout (a stolen cookie works until it expires); invitations a user accepted are returned only in `received`, never in `owned`, so they do not appear on that user's Reservations page.
+
+## Scripts
+- `scripts/seed-users.js` (`npm run seed:demo`): the 8 demo accounts.
+- `scripts/seed-bookings.js` (`npm run seed:bookings`): demo bookings, invitations and cancellations with reasons for those accounts. Marked `demoSeed: true`; `-- --remove` deletes only the marked rows. Stops if the demo accounts are missing.
